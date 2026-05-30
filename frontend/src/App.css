@@ -1,0 +1,162 @@
+/* ==========================================================================
+   APP.CSS - GLOBAL STYLES & APPLICATION LAYOUT
+   ========================================================================== */
+
+/* ===== GLOBAL STYLES & ROOT CONTAINER ===== */
+:root {
+  --sidebar-width: 220px;
+}
+
+#root {
+  width: 100%;
+  height: 100%;
+  background-color: var(--theme-bg-main);
+  position: relative;
+}
+
+/* ===== CORE APPLICATION LAYOUT ===== */
+.app-layout {
+  display: flex;
+  min-height: 100vh;
+  width: 100%;
+}
+
+.main-content-area {
+  flex-grow: 1;
+  overflow-y: auto;
+  width: calc(100% - var(--sidebar-width));
+  display: flex;
+  flex-direction: column;
+}
+
+.page-content-wrapper {
+  padding: var(--spacing-4);
+  width: 100%;
+  flex-grow: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/*
+==========================================================================
+  ★ CORE LAYOUT FIX ★
+  These global rules target all page components to ensure consistent behavior.
+==========================================================================
+*/
+
+/* 1. Targets all main page containers (e.g., .inventory-page-container) */
+[class*="-page-container"], .hr-dashboard-page {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1; /* Makes the page fill the vertical space */
+  min-height: 0; /* Prevents min-height from breaking flexbox */
+}
+
+/* 2. Targets the main white card/wrapper inside each page */
+[class*="-content-wrapper"] {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  width: 100%;
+  max-width: 100%; /* Ensures it doesn't overflow its parent */
+  overflow: hidden; /* Hide overflow on the card itself */
+  border-radius: var(--radius-xl);
+}
+
+/* 3. Scrollable area: flex child; table scrolls inside (AppViewportFit.css) */
+.scrollable-area {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 4. Make table headers sticky for better scrolling */
+[class*="-table-container"] {
+  flex-grow: 1;
+  overflow: auto; /* The direct parent of the table needs overflow */
+}
+
+[class*="-list-table"] thead th {
+  position: sticky;
+  top: 0;
+  z-index: 10; /* Ensure header stays above table content */
+  background-color: #f8f9fa; /* Re-declare background to prevent transparency */
+  box-shadow: 0 1px 0 #e0e0e0;
+}
+
+/* 5. Standardize page headers — compact density */
+[class*="-list-header"] {
+  padding: var(--spacing-3) var(--spacing-4);
+  gap: var(--spacing-3);
+}
+
+[class*="-list-title"] {
+  font-size: var(--font-size-xl);
+  line-height: var(--line-height-tight);
+}
+
+[class*="-filters-container"] {
+  padding: var(--spacing-3) var(--spacing-4);
+  gap: var(--spacing-3);
+}
+
+[class*="-table-container"] {
+  padding: var(--spacing-2) var(--spacing-4) 0;
+}
+
+[class*="-list-table"] thead th,
+[class*="-list-table"] tbody td {
+  padding: var(--spacing-2) var(--spacing-3);
+}
+
+[class*="-content-wrapper"] {
+  border-radius: var(--radius-xl);
+}
+
+/* ===== PAGE TRANSITIONS ===== */
+.page-enter {
+  opacity: 0;
+  transform: translateY(1rem);
+}
+.page-enter-active {
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 300ms ease-out, transform 300ms ease-out;
+}
+.page-exit-active {
+  opacity: 0;
+}
+
+/* ===== PAGE LOADING (Suspense fallback) ===== */
+.page-loading-spinner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 60vh;
+  gap: 1rem;
+}
+
+.page-loading-spinner-ring {
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 3px solid #e2e8f0;
+  border-top-color: #d32f2f;
+  border-radius: 50%;
+  animation: page-loading-spin 0.8s linear infinite;
+}
+
+.page-loading-spinner-text {
+  font-size: 0.875rem;
+  color: #64748b;
+}
+
+@keyframes page-loading-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

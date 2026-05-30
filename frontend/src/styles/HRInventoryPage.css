@@ -1,0 +1,157 @@
+/* HRInventoryPage.css */
+
+/*
+  THEME PALETTE
+  Derived from Layout.jsx & DashBoardPage.css for perfect consistency.
+*/
+
+.hr-inventory-page-scope {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-4);
+  animation: fadeInFromBottom 0.5s ease-out forwards;
+}
+
+@keyframes fadeInFromBottom {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ===== NEW HEADER STYLES (Inspired by image) ===== */
+.page-main-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--spacing-3) var(--spacing-4);
+  background: #007af5;
+  border-radius: var(--radius-xl);
+  box-shadow: 0 4px 12px rgba(255, 1, 1, 0.1);
+}
+
+.page-main-header .header-title {
+  font-weight: 600 !important;
+  font-size: var(--font-size-xl) !important;
+  margin: 0 !important;
+  color: #000000;
+  
+}
+
+.page-main-header .header-action-button {
+  color: rgb(221, 78, 78);
+  border-color: rgba(255, 255, 255, 0.5) !important;
+  transition: all 0.2s ease-in-out !important;
+}
+
+.page-main-header .header-action-button:hover {
+  background-color: rgba(0, 0, 0, 0.08) !important;
+  border-color: var(--white-color) !important;
+}
+
+
+/* ===== TABLE STYLES ===== */
+.table-container {
+  box-shadow: 0 4px 20px -5px rgba(44, 62, 80, 0.15) !important;
+  border-radius: 12px !important;
+  border: 1px solid var(--border-color);
+  flex-grow: 1;
+  overflow: hidden; /* Ensures child elements respect border-radius */
+  display: flex; /* For flex-grow to work properly */
+  flex-direction: column;
+}
+
+.table-head-cell {
+  
+  color: var(--text-secondary) !important;
+  font-weight: 600 !important;
+  text-transform: uppercase;
+  font-size: 0.75rem !important;
+  letter-spacing: 0.5px;
+}
+
+.table-row:hover {
+  background-color: #fde8e8 !important; /* Light red for hover */
+}
+
+.table-cell-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* ===== STATUS BADGES ===== */
+.status-badge {
+  padding: 4px 12px;
+  border-radius: 16px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: capitalize;
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.status-badge.available {
+  background-color: #e8f5e9; /* Light green */
+  color: var(--theme-success-green);
+  border: 1px solid var(--theme-success-green);
+}
+
+.status-badge.assigned {
+  background-color: #D32F2F; /* red */
+  color: var(--theme-info-blue);
+  border: 1px solid var(--theme-info-blue);
+}
+
+.status-badge.in-repair {
+  background-color: #fff8e1; /* Light orange */
+  color: var(--theme-warning-orange);
+  border: 1px solid var(--theme-warning-orange);
+}
+
+.status-badge.decommissioned {
+  background-color: #f1f3f5;
+  color: var(--text-secondary);
+  border: 1px solid #ced4da;
+}
+
+/* ===== MODAL (DIALOG) STYLES ===== */
+.dialog-title {
+  color: var(--theme-dark-blue);
+  font-weight: 700 !important;
+  border-bottom: 1px solid var(--border-color);
+  padding-bottom: 12px !important;
+}
+
+.dialog-content {
+  padding-top: 20px !important;
+  display: grid;
+  gap: 20px;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+}
+
+.form-control-full-width {
+  grid-column: 1 / -1; /* Makes an element span all columns */
+}
+
+/* ===== LOADING AND ERROR STATES ===== */
+.centered-container {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-direction: column;
+  gap: 16px;
+  height: 100%;
+  flex-grow: 1;
+  color: var(--text-secondary);
+}
+
+.error-text {
+  color: var(--theme-primary-red);
+  font-weight: 600;
+}

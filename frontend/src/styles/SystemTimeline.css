@@ -1,0 +1,229 @@
+.system-timeline {
+  position: relative;
+  padding: 8px 0 8px 12px;
+}
+
+.system-timeline__item {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  gap: 16px;
+  padding-bottom: 28px;
+  position: relative;
+  animation: timelineFadeIn 0.45s ease both;
+}
+
+.system-timeline__item:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 23px;
+  top: 44px;
+  bottom: 0;
+  width: 2px;
+  background: linear-gradient(180deg, #c5cae9 0%, #e8eaf6 100%);
+}
+
+@keyframes timelineFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.system-timeline__track {
+  display: flex;
+  justify-content: center;
+  z-index: 1;
+}
+
+.system-timeline__icon-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #1a237e 0%, #3949ab 100%);
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(26, 35, 126, 0.25);
+}
+
+.system-timeline__content {
+  background: #fff;
+  border-radius: 12px;
+  padding: 16px 18px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
+  border: 1px solid #eceff1;
+}
+
+.system-timeline__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.system-timeline__time {
+  font-size: 0.75rem;
+  color: #78909c;
+  white-space: nowrap;
+}
+
+.system-timeline__icon {
+  width: 1rem;
+  height: 1rem;
+}
+
+.system-timeline__title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #263238;
+}
+
+.system-timeline__description {
+  margin: 4px 0 0;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  color: #546e7a;
+}
+
+.system-timeline__badges {
+  margin-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.system-timeline__badge {
+  font-size: 0.625rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  border-radius: 999px;
+  padding: 2px 8px;
+  color: #283593;
+  background: #e8eaf6;
+}
+
+.system-timeline__badge--imported {
+  color: #6a1b9a;
+  background: #f3e5f5;
+}
+
+.system-timeline__badge--current {
+  color: #2e7d32;
+  background: #e8f5e9;
+}
+
+.system-timeline__badge--replaced {
+  color: #c62828;
+  background: #ffebee;
+}
+
+.system-timeline__actor {
+  margin: 8px 0 0;
+  font-size: 0.75rem;
+  color: #78909c;
+}
+
+.system-timeline__state {
+  display: flex;
+  justify-content: center;
+  padding: 3rem 0;
+}
+
+.system-timeline__empty {
+  padding: 2rem 0;
+  text-align: center;
+  font-size: 0.875rem;
+  color: #78909c;
+}
+
+/* Compact variant — system detail sidebar (moderate density) */
+.system-timeline--compact {
+  padding: 6px 0 6px 8px;
+}
+
+.system-timeline--compact .system-timeline__item {
+  grid-template-columns: 36px 1fr;
+  gap: 10px;
+  padding-bottom: 14px;
+}
+
+.system-timeline--compact .system-timeline__item:not(:last-child)::before {
+  left: 17px;
+  top: 34px;
+  width: 2px;
+}
+
+.system-timeline--compact .system-timeline__icon-wrap {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(26, 35, 126, 0.22);
+}
+
+.system-timeline--compact .system-timeline__icon {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.system-timeline--compact .system-timeline__content {
+  padding: 8px 10px;
+  border-radius: 8px;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.06);
+}
+
+.system-timeline--compact .system-timeline__header {
+  gap: 6px;
+}
+
+.system-timeline--compact .system-timeline__title {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.system-timeline--compact .system-timeline__time {
+  font-size: 0.6875rem;
+}
+
+.system-timeline--compact .system-timeline__description {
+  margin-top: 4px;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.system-timeline--compact .system-timeline__actor {
+  margin-top: 5px;
+  font-size: 0.6875rem;
+}
+
+.system-timeline__state--compact {
+  padding: 1.5rem 0;
+}
+
+.system-timeline__empty--compact {
+  padding: 1rem 0;
+  font-size: 0.75rem;
+}
+
+@media (max-width: 600px) {
+  .system-timeline__item {
+    grid-template-columns: 40px 1fr;
+    gap: 12px;
+  }
+
+  .system-timeline__content {
+    padding: 12px 14px;
+  }
+}
