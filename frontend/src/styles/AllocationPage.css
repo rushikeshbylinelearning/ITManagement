@@ -1,101 +1,52 @@
-/* AllocationPage.css - Adapted from TicketListPage.css for a unified design */
+/* AllocationPage.css - Themed for IT Management Portal */
 
-/* ===== MAIN CONTAINER (Inherited from Dashboard/Ticket Page) ===== */
+/* ===== THEME VARIABLES (from Layout.jsx) ===== */
+:root {
+  --theme-primary: #D32F2F;
+  --theme-primary-dark: #B71C1C;
+  --theme-bg-main: #f4f6f8;
+  --theme-text-dark: #2c3e50; /* Sidebar Color */
+  --theme-bg-card: #ffffff;
+  --theme-primary-light-bg: rgba(211, 47, 47, 0.08);
+}
+
+/* ===== MAIN CONTAINER (viewport height — see AppViewportFit.css) ===== */
 .allocation-page-container {
-  min-height: 100vh;
-  width: 100%;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: flex-start; /* Align content to the top */
-  background: linear-gradient(135deg, var(--neutral-50) 0%, var(--primary-50) 50%, var(--secondary-50) 100%);
-  position: relative;
-  overflow-y: auto; /* Allow scrolling for the page */
-}
-
-.allocation-page-container::before {
-  content: '';
-  position: absolute;
-  top: 0; left: 0; right: 0; bottom: 0;
-  background: 
-    radial-gradient(circle at 20% 20%, var(--primary-100) 0%, transparent 50%),
-    radial-gradient(circle at 80% 80%, var(--secondary-100) 0%, transparent 50%);
-  opacity: 0.4;
-  z-index: 0;
-  animation: backgroundFloat 20s ease-in-out infinite alternate;
-}
-
-@keyframes backgroundFloat {
-  0% { transform: scale(1) rotate(0deg); }
-  100% { transform: scale(1.05) rotate(1deg); }
-}
-
-/* ===== CONTENT WRAPPER (Inherited from Dashboard/Ticket Page) ===== */
-.allocation-content-wrapper {
-  width: 100rem;
-  max-width: auto; /* Wider for allocation data */
-  background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(20px);
-  border-radius: var(--radius-3xl);
-  box-shadow: var(--shadow-2xl);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  flex: 1;
+  min-height: 0;
+  height: 100%;
   overflow: hidden;
-  position: relative;
-  z-index: 1;
-  animation: fadeInScale 0.8s cubic-bezier(0.4, 0, 0.2, 1);
-  display: flex;
-  flex-direction: column;
+  background-color: var(--theme-bg-main);
 }
 
 @keyframes fadeInScale {
-  from { opacity: 0; transform: scale(0.95) translateY(20px); }
-  to { opacity: 1; transform: scale(1) translateY(0); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
-/* ===== PAGE HEADER ===== */
-.allocation-list-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--spacing-4);
-  padding: var(--spacing-5) var(--spacing-6);
-  background: var(--gradient-neutral);
-  border-bottom: 1px solid var(--neutral-200);
-}
-
-.allocation-list-title {
-  font-size: var(--font-size-2xl);
-  font-weight: var(--font-weight-bold);
-  color: white;
-  margin: 0;
-  text-shadow: 0 1px 3px rgba(0,0,0,0.2);
-}
-
-/* ===== FILTERS SECTION ===== */
+/* ===== FILTERS (detached card — see ListPageLayout.css for hero/table shell) ===== */
 .allocation-filters-container {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  flex-shrink: 0;
   gap: var(--spacing-4);
-  padding: var(--spacing-5) var(--spacing-6);
-  background: var(--neutral-50);
-  border-bottom: 1px solid var(--neutral-200);
+  padding: 0;
+  background: transparent;
+  border: none;
 }
 
 .filter-input-group {
   position: relative;
   display: flex;
   align-items: center;
+  flex-grow: 1;
 }
-
 .filter-input-group .filter-icon {
-  position: absolute;
-  left: 12px;
-  color: var(--neutral-400);
-  pointer-events: none;
+  position: absolute; left: 12px; color: var(--neutral-400);
 }
-
 .filter-input {
   padding: var(--spacing-2) var(--spacing-3);
   font-size: var(--font-size-sm);
@@ -104,97 +55,198 @@
   background: white;
   transition: all var(--transition-base);
   min-width: 250px;
+  width: 100%;
 }
 .filter-input:focus {
   outline: none;
-  border-color: var(--primary-500);
-  box-shadow: 0 0 0 3px rgba(var(--primary-500-rgb), 0.2);
+  border-color: var(--theme-primary);
+  box-shadow: 0 0 0 3px rgba(211, 47, 47, 0.15);
 }
-.filter-input.has-icon {
-  padding-left: 36px;
-}
+.filter-input.has-icon { padding-left: 36px; }
 
 /* ===== TABLE CONTAINER & STYLES ===== */
 .allocation-table-container {
-  overflow-x: auto; /* Essential for responsiveness */
-  padding: var(--spacing-2) var(--spacing-6) var(--spacing-6);
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--spacing-1) var(--spacing-3) 0;
 }
-
 .allocation-list-table {
   width: 100%;
   border-collapse: collapse;
-  white-space: nowrap; /* Prevent text wrapping in cells */
+  white-space: nowrap;
 }
-
 .allocation-list-table thead th {
-  padding: var(--spacing-4) var(--spacing-4);
+  padding: var(--spacing-2) var(--spacing-3);
   text-align: left;
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
   color: var(--neutral-600);
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  background-color: var(--neutral-100);
-  border-bottom: 2px solid var(--neutral-200);
+  background-color: #f8f9fa;
+  border-bottom: 2px solid #e0e0e0;
 }
-
 .allocation-list-table tbody tr {
   transition: background-color var(--transition-base);
-  border-bottom: 1px solid var(--neutral-200);
+  border-bottom: 1px solid #f0f0f0;
 }
-.allocation-list-table tbody tr:last-child {
-  border-bottom: none;
+.allocation-list-table tbody tr:last-child { border-bottom: none; }
+
+.allocation-list-table tbody tr.clickable-row {
+  cursor: pointer;
+}
+.allocation-list-table tbody tr.clickable-row:hover {
+  background-color: var(--theme-primary-light-bg);
 }
 
-.allocation-list-table tbody tr:hover {
-  background-color: var(--primary-50);
+.allocation-list-table tbody tr.selected-row {
+  background-color: rgba(211, 47, 47, 0.12);
+}
+
+.allocation-list-table tbody tr.selected-row:hover {
+  background-color: rgba(211, 47, 47, 0.18);
 }
 
 .allocation-list-table tbody td {
-  padding: var(--spacing-4) var(--spacing-4);
+  padding: var(--spacing-2) var(--spacing-3);
   font-size: var(--font-size-sm);
   color: var(--neutral-800);
   vertical-align: middle;
 }
 
-/* ===== LOADING & EMPTY STATES ===== */
-.allocation-page-feedback-wrapper {
+/* ===== ACTIONS ===== */
+.actions-cell {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--spacing-16);
-  min-height: 50vh;
+  justify-content: flex-end;
+  gap: var(--spacing-2);
 }
-.allocation-page-loading {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--spacing-6);
+.action-btn {
+  background: var(--neutral-100); border: 1px solid var(--neutral-200);
+  border-radius: var(--radius-md); cursor: pointer; padding: var(--spacing-2);
+  transition: all var(--transition-base); color: var(--neutral-600);
+  display: flex; align-items: center; justify-content: center;
 }
-.allocation-page-spinner {
-  width: 50px; height: 50px;
-  border: 4px solid var(--neutral-200);
-  border-top: 4px solid var(--primary-600);
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
-}
-.allocation-page-loading-text {
-  color: var(--neutral-600);
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-medium);
+.action-btn:hover { transform: scale(1.1); }
+.action-btn.edit:hover { background: var(--warning-100); color: var(--warning-700); border-color: var(--warning-200); }
+.action-btn.delete:hover { background: var(--error-100); color: var(--error-600); border-color: var(--error-200); }
+
+/* ===== ALLOCATION FORM MODAL (portaled via Modal.jsx) ===== */
+.app-modal-dialog--wide .app-modal-body:has(.allocation-form-modal) {
+  padding: 0;
+  background: var(--theme-bg-main, #f4f6f8);
 }
 
-@keyframes spin {
-  0% { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
+.allocation-form-modal {
+  padding: var(--spacing-3) var(--spacing-4) var(--spacing-4);
+}
+
+.allocation-form-modal-subtitle {
+  margin: 0 0 var(--spacing-3);
+  font-size: var(--font-size-sm);
+  color: var(--neutral-600, #64748b);
+  line-height: 1.4;
+}
+
+.allocation-dialog-loading {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 240px;
+}
+
+.allocation-dialog-section {
+  background: var(--theme-bg-card, #fff);
+  border: 1px solid #e0e0e0;
+  border-radius: var(--radius-lg);
+  padding: var(--spacing-3);
+  margin-bottom: var(--spacing-3);
+}
+
+.allocation-dialog-section:last-child {
+  margin-bottom: 0;
+}
+
+.allocation-dialog-section--remark {
+  margin-bottom: 0;
+}
+
+.allocation-dialog-section-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  margin-bottom: var(--spacing-2);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--theme-text-dark);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.allocation-dialog-section-heading .MuiSvgIcon-root {
+  color: var(--theme-primary);
+  font-size: 1.1rem !important;
+}
+
+.allocation-dialog-employee-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--spacing-2);
+}
+
+.allocation-dialog-components-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spacing-2);
+}
+
+.allocation-dialog-field--full {
+  grid-column: 1 / -1;
+}
+
+.allocation-dialog-field .MuiOutlinedInput-root {
+  background: #fff;
+}
+
+.allocation-dialog-field .MuiInputLabel-root {
+  font-size: 0.8125rem;
+}
+
+.allocation-dialog-field .MuiOutlinedInput-input,
+.allocation-dialog-field .MuiSelect-select {
+  font-size: 0.875rem;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+
+.allocation-dialog-field .MuiOutlinedInput-root.Mui-disabled {
+  background: #f5f5f5;
+}
+
+@media (max-width: 768px) {
+  .allocation-dialog-employee-grid,
+  .allocation-dialog-components-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .allocation-form-modal {
+    padding: var(--spacing-2) var(--spacing-3) var(--spacing-3);
+  }
+}
+
+/* ===== LOADING & EMPTY STATES ===== */
+.allocation-page-feedback-wrapper {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: var(--spacing-3); padding: var(--spacing-10); min-height: 35vh;
+}
+.allocation-page-loading-text {
+  color: var(--neutral-600); font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium);
 }
 
 /* ===== RESPONSIVE DESIGN ===== */
 @media (max-width: 992px) {
-  .allocation-page-container {
-    padding: var(--spacing-4);
-  }
   .allocation-filters-container {
     flex-direction: column;
     align-items: stretch;
@@ -202,16 +254,15 @@
 }
 
 @media (max-width: 768px) {
-  .allocation-list-header {
-    flex-direction: column;
-    align-items: flex-start;
+  .scrollable-area {
+    overflow-x: hidden;
   }
-  .allocation-list-table {
-    font-size: var(--font-size-sm);
+  .allocation-table-container {
+    padding: var(--spacing-2) var(--spacing-4) 0;
   }
-  .allocation-list-table thead {
-    display: none; /* Hide header on mobile, use data-labels */
-  }
+
+  .allocation-list-table { font-size: var(--font-size-sm); }
+  .allocation-list-table thead { display: none; }
   .allocation-list-table, .allocation-list-table tbody, .allocation-list-table tr, .allocation-list-table td {
     display: block;
     width: 100%;
@@ -222,6 +273,11 @@
     border: 1px solid var(--neutral-200);
     overflow: hidden;
     background-color: white;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.04);
+  }
+  .allocation-list-table tr.clickable-row:hover {
+     transform: none;
+     background-color: white;
   }
   .allocation-list-table td {
     text-align: right;
@@ -241,68 +297,7 @@
     font-weight: var(--font-weight-bold);
     color: var(--neutral-800);
   }
-}
-/* Add these styles to the END of your styles/AllocationPage.css file */
-
-.new-allocation-btn {
-  padding: var(--spacing-3) var(--spacing-6);
-  background: var(--gradient-primary);
-  color: white;
-  border: none;
-  border-radius: var(--radius-xl);
-  font-weight: var(--font-weight-semibold);
-  font-size: var(--font-size-base);
-  transition: all var(--transition-base);
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-2);
-  box-shadow: var(--shadow-md);
-  cursor: pointer;
-}
-
-.new-allocation-btn:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-lg);
-  filter: brightness(1.1);
-}
-
-.new-allocation-btn svg {
-  margin-right: var(--spacing-1);
-}
-
-.actions-cell {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--spacing-2);
-}
-
-.action-btn {
-  background: var(--neutral-100);
-  border: 1px solid var(--neutral-200);
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  padding: var(--spacing-2);
-  transition: all var(--transition-base);
-  color: var(--neutral-600);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.action-btn:hover {
-  background: var(--primary-100);
-  color: var(--primary-600);
-  border-color: var(--primary-200);
-  transform: scale(1.1);
-}
-.action-btn.delete:hover {
-  background: var(--error-100);
-  color: var(--error-600);
-  border-color: var(--error-200);
-}
-/* Add this to the end of AllocationPage.css */
-
-.action-btn.edit:hover {
-  background: var(--warning-100);
-  color: var(--warning-700);
-  border-color: var(--warning-200);
+  .actions-cell {
+    justify-content: flex-end;
+  }
 }

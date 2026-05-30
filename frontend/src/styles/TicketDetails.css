@@ -30,7 +30,7 @@
 
 /* ===== DETAILS HEADER ===== */
 .ticket-details-header {
-  padding: var(--spacing-8) var(--spacing-8) var(--spacing-6);
+  padding: var(--spacing-5) var(--spacing-5) var(--spacing-4);
   background: var(--gradient-primary);
   color: white;
   display: flex;
@@ -60,7 +60,7 @@
 }
 
 .details-title {
-  font-size: var(--font-size-3xl);
+  font-size: var(--font-size-2xl);
   font-weight: var(--font-weight-bold);
   background: linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%);
   -webkit-background-clip: text;
@@ -101,14 +101,14 @@
 
 /* ===== DETAILS CONTENT ===== */
 .ticket-details-content {
-  padding: var(--spacing-8);
+  padding: var(--spacing-5);
   max-height: calc(90vh - 200px);
   overflow-y: auto;
 }
 
 .details-section {
-  margin-bottom: var(--spacing-8);
-  padding-bottom: var(--spacing-6);
+  margin-bottom: var(--spacing-5);
+  padding-bottom: var(--spacing-4);
   border-bottom: 1px solid var(--secondary-200);
 }
 
@@ -121,7 +121,7 @@
   display: flex;
   align-items: center;
   gap: var(--spacing-3);
-  margin-bottom: var(--spacing-6);
+  margin-bottom: var(--spacing-4);
 }
 
 .section-header h3 {
@@ -139,7 +139,7 @@
 .status-priority-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: var(--spacing-6);
+  gap: var(--spacing-4);
 }
 
 .status-item,

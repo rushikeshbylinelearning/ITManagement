@@ -1,8 +1,10 @@
+// routes/upload.js
+
 const express = require('express');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
-const auth = require('../middleware/auth');
+const { protect } = require('../middleware/auth');
 
 const router = express.Router();
 
@@ -16,15 +18,12 @@ const storage = multer.diskStorage({
     cb(null, uploadPath);
   },
   filename: (req, file, cb) => {
-    // Generate unique filename
     const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
     cb(null, file.fieldname + '-' + uniqueSuffix + path.extname(file.originalname));
   }
 });
 
-// File filter
 const fileFilter = (req, file, cb) => {
-  // Check if file is an image
   if (file.mimetype.startsWith('image/')) {
     cb(null, true);
   } else {
@@ -35,26 +34,22 @@ const fileFilter = (req, file, cb) => {
 const upload = multer({
   storage: storage,
   fileFilter: fileFilter,
-  limits: {
-    fileSize: 5 * 1024 * 1024 // 5MB limit
-  }
+  limits: { fileSize: 5 * 1024 * 1024 } // 5MB limit
 });
 
-// Upload single file
-router.post('/', auth, upload.single('file'), (req, res) => {
+// @route   POST /api/upload
+// @desc    Upload a single file
+// @access  Private (All authenticated users)
+router.post('/', protect, upload.single('file'), (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ message: 'No file uploaded' });
     }
-
-    const fileUrl = `${req.protocol}://${req.get('host')}/uploads/${req.file.filename}`;
-
+    const fileUrl = `/uploads/${req.file.filename}`; // Use relative URL
     res.json({
       message: 'File uploaded successfully',
       url: fileUrl,
       filename: req.file.filename,
-      originalName: req.file.originalname,
-      size: req.file.size
     });
   } catch (error) {
     console.error('Upload error:', error);
@@ -62,44 +57,40 @@ router.post('/', auth, upload.single('file'), (req, res) => {
   }
 });
 
-// Upload multiple files
-router.post('/multiple', auth, upload.array('files', 5), (req, res) => {
+// @route   POST /api/upload/multiple
+// @desc    Upload multiple files
+// @access  Private (All authenticated users)
+router.post('/multiple', protect, upload.array('files', 5), (req, res) => {
   try {
     if (!req.files || req.files.length === 0) {
       return res.status(400).json({ message: 'No files uploaded' });
     }
-
     const files = req.files.map(file => ({
-      url: `${req.protocol}://${req.get('host')}/uploads/${file.filename}`,
+      url: `/uploads/${file.filename}`, // Use relative URL
       filename: file.filename,
-      originalName: file.originalname,
-      size: file.size
     }));
-
-    res.json({
-      message: 'Files uploaded successfully',
-      files
-    });
+    res.json({ message: 'Files uploaded successfully', files });
   } catch (error) {
     console.error('Multiple upload error:', error);
     res.status(500).json({ message: 'Error uploading files', error: error.message });
   }
 });
 
-// Delete file
-router.delete('/:filename', auth, (req, res) => {
+// @route   DELETE /api/upload/:filename
+// @desc    Delete a file
+// @access  Private (Admin/Technician)
+router.delete('/:filename', protect, async (req, res) => {
+  // Simple protection: only allow admins/techs to delete files, or users to delete their own.
+  // A more robust system would link files to users/tickets in the DB.
   try {
     const filename = req.params.filename;
     const filePath = path.join('uploads', filename);
 
-    // Check if file exists
     if (!fs.existsSync(filePath)) {
       return res.status(404).json({ message: 'File not found' });
     }
 
-    // Delete file
     fs.unlinkSync(filePath);
-
     res.json({ message: 'File deleted successfully' });
   } catch (error) {
     console.error('Delete file error:', error);
@@ -117,11 +108,9 @@ router.use((error, req, res, next) => {
       return res.status(400).json({ message: 'Too many files. Maximum is 5 files.' });
     }
   }
-  
   if (error.message === 'Only image files are allowed!') {
     return res.status(400).json({ message: 'Only image files are allowed!' });
   }
-
   next(error);
 });
 

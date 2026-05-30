@@ -1,92 +1,91 @@
 // src/App.jsx
 
-import React from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate, Outlet } from 'react-router-dom';
-import { ThemeProvider, createTheme } from '@mui/material/styles';
-import CssBaseline from '@mui/material/CssBaseline';
-import PrivateRoute from './components/PrivateRoute'; 
-
-// --- IMPORT ALL YOUR PAGES AND COMPONENTS ---
+import React, { Suspense } from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Layout from '@/components/Layout';
-import LoginUnified from './pages/LoginUnified';
-import RegisterPage from '@/pages/RegisterPage';
-import DashboardPage from '@/pages/DashboardPage';
-import InventoryPage from '@/pages/InventoryPage';
-import AllocationPage from '@/pages/AllocationPage';
-import TicketListPage from '@/pages/TicketListPage';
-import UserListPage from '@/pages/UserListPage';
-import ManageComponentTypes from './pages/ManageComponentTypes';
-import RoboticsInventoryPage from './pages/RoboticsInventoryPage';
-import InquiryListPage from './pages/InquiryListPage';
+import {
+  AuthPages,
+  DashboardPages,
+  InventoryPages,
+  ManagementPages,
+  AdminPages,
+} from './pages/lazy';
 
-// --- THIS IS THE FIX ---
-// REMOVED: import MyAssetGridPage from '@/pages/MyAssetGridPage';
-import MyAnalyticsPage from "@/pages/MyAnalyticsPage"; // This is the correct page to import
+const { LoginUnified, RegisterPage } = AuthPages;
+const ScannerPage = React.lazy(() => import('./pages/ScannerPage'));
+const { DashboardPage, MyAnalyticsPage } = DashboardPages;
+const {
+  InventoryPage,
+  RoboticsInventoryPage,
+  HRInventoryPage,
+  SystemsPage,
+  SystemDetailPage,
+} = InventoryPages;
+const { UserListPage, TicketListPage, AllocationPage, InquiryListPage } = ManagementPages;
+const { ManageComponentTypes } = AdminPages;
 
-import { HRInventoryProvider } from './pages/hr/HRInventoryPage';
-import HRDashboardPage from './pages/hr/HRDashboardPage';
-import HRInventoryPage from './pages/hr/HRInventoryPage';
+const PageLoadingSpinner = ({ message = 'Loading page...' }) => (
+  <div className="page-loading-spinner" role="status" aria-live="polite">
+    <div className="page-loading-spinner-ring" aria-hidden />
+    <span className="page-loading-spinner-text">{message}</span>
+  </div>
+);
 
-// The theme definition...
-const theme = createTheme({ /* ... your theme styles ... */ });
-
-// Assuming this is your main protection wrapper for the layout
-const ProtectedRoute = ({ children }) => {
-    const token = sessionStorage.getItem('token');
-    if (!token) {
-        return <Navigate to="/login" replace />;
-    }
-    return children;
+const getLoadingMessage = (pathname) => {
+  if (pathname.includes('/inventory')) return 'Loading inventory management...';
+  if (pathname.includes('/dashboard')) return 'Loading dashboard...';
+  if (pathname.includes('/tickets')) return 'Loading ticket system...';
+  if (pathname.includes('/users')) return 'Loading user management...';
+  if (pathname.includes('/admin')) return 'Loading admin panel...';
+  if (pathname.includes('/analytics')) return 'Loading analytics...';
+  return 'Loading page...';
 };
 
-// --- MAIN APP COMPONENT ---
-function App() {
-    return (
-        <ThemeProvider theme={theme}>
-            <CssBaseline />
-            <Router>
-                <Routes>
-                    {/* Public Routes */}
-                    <Route path="/login" element={<LoginUnified />} />
-                    <Route path="/register" element={<RegisterPage />} />
-                    
-                    {/* Protected Routes inside the Layout */}
-                    <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
-                        {/* --- General Routes --- */}
-                        <Route path="/dashboard" element={<DashboardPage />} />
-                        <Route path="/inventory" element={<InventoryPage />} />
-                        <Route path="/robotics-inventory" element={<RoboticsInventoryPage />} />
-                        
-                        {/* --- CORRECTED AND SIMPLIFIED ROUTE --- */}
-                        {/* It's already protected by the parent, so no extra PrivateRoute is needed */}
-                        <Route path="/my-analytics" element={<MyAnalyticsPage />} />
-                        
-                        <Route path="/allocations" element={<AllocationPage />} /> 
-                        <Route path="/tickets" element={<TicketListPage />} />
-                        <Route path="/users" element={<UserListPage />} />
-                        
-                        {/* Ensure this route is also protected as needed */}
-                        <Route path="/admin/manage-data" element={<ManageComponentTypes />} />
-                        
-                        <Route path="/inquiries" element={<InquiryListPage />} />
-                        
-                        {/* HR pages grouping route */}
-                        <Route element={
-                            <HRInventoryProvider>
-                                <Outlet />
-                            </HRInventoryProvider>
-                        }>
-                            <Route path="/hr" element={<HRDashboardPage />} />
-                            <Route path="/hr/inventory" element={<HRInventoryPage />} />
-                        </Route>
+const ProtectedRoute = ({ children }) => {
+  const user = sessionStorage.getItem('user');
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+  return children;
+};
 
-                        {/* Default route for logged-in users */}
-                        <Route path="/" element={<Navigate to="/dashboard" replace />} />
-                    </Route>
-                </Routes>
-            </Router>
-        </ThemeProvider>
-    );
+const AppContent = () => {
+  const location = useLocation();
+
+  return (
+    <Suspense fallback={<PageLoadingSpinner message={getLoadingMessage(location.pathname)} />}>
+      <Routes>
+        <Route path="/login" element={<LoginUnified />} />
+        <Route path="/register" element={<RegisterPage />} />
+        <Route path="/scanner" element={<ScannerPage />} />
+
+        <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
+          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/inventory" element={<InventoryPage />} />
+          <Route path="/robotics-inventory" element={<RoboticsInventoryPage />} />
+          <Route path="/my-analytics" element={<MyAnalyticsPage />} />
+          <Route path="/systems" element={<SystemsPage />} />
+          <Route path="/systems/new" element={<SystemDetailPage isNew />} />
+          <Route path="/systems/:id" element={<SystemDetailPage />} />
+          <Route path="/allocations" element={<AllocationPage />} />
+          <Route path="/tickets" element={<TicketListPage />} />
+          <Route path="/users" element={<UserListPage />} />
+          <Route path="/admin/manage-data" element={<ManageComponentTypes />} />
+          <Route path="/inquiries" element={<InquiryListPage />} />
+          <Route path="/hr" element={<HRInventoryPage />} />
+          <Route path="/" element={<Navigate to="/dashboard" replace />} />
+        </Route>
+      </Routes>
+    </Suspense>
+  );
+};
+
+function App() {
+  return (
+    <Router>
+      <AppContent />
+    </Router>
+  );
 }
 
 export default App;

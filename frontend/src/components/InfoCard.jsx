@@ -1,39 +1,30 @@
-// in frontend/src/components/InfoCard.jsx
 import React from 'react';
-import { Card, CardHeader, CardContent, Typography, Box, Divider } from '@mui/material';
-import AccountCircleIcon from '@mui/icons-material/AccountCircle';
+import { UserCircle } from 'lucide-react';
 
 const InfoRow = ({ label, value }) => (
-    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', py: 1.5, px: 2 }}>
-        <Typography variant="body1" color="text.secondary">{label}</Typography>
-        <Typography variant="body1" sx={{ fontWeight: 500 }}>{value || 'N/A'}</Typography>
-    </Box>
+  <div className="flex items-center justify-between px-4 py-3">
+    <span className="text-sm text-gray-600">{label}</span>
+    <span className="text-sm font-medium text-gray-900">{value || 'N/A'}</span>
+  </div>
 );
 
-const InfoCard = ({ title, data }) => { // Removed ...props for clarity
-    return (
-        // --- THE FIX ---
-        <Card elevation={3} sx={{ width: '100%', display: 'flex', flexDirection: 'column' }}>
-            <CardHeader
-                avatar={<AccountCircleIcon sx={{ color: 'white', fontSize: '2rem' }} />}
-                title={title}
-                titleTypographyProps={{ variant: 'h6', fontWeight: 'bold' }}
-                sx={{
-                    color: 'white',
-                    background: 'linear-gradient(45deg, #1976d2 30%, #2196f3 90%)',
-                }}
-            />
-            {/* The CardContent will now grow to fill remaining space, but we don't need it to */}
-            <CardContent sx={{ p: 0 }}> 
-                {Object.entries(data).map(([key, value], index) => (
-                    <React.Fragment key={key}>
-                        <InfoRow label={key} value={value} />
-                        {index < Object.keys(data).length - 1 && <Divider />}
-                    </React.Fragment>
-                ))}
-            </CardContent>
-        </Card>
-    );
-};
+const InfoCard = ({ title, data }) => (
+  <div className="flex w-full flex-col overflow-hidden rounded-lg bg-white shadow-md">
+    <div className="flex items-center gap-3 bg-gradient-to-br from-[#1976d2] to-[#2196f3] px-4 py-3 text-white">
+      <UserCircle className="h-8 w-8 shrink-0" aria-hidden />
+      <h3 className="text-base font-bold">{title}</h3>
+    </div>
+    <div className="p-0">
+      {Object.entries(data).map(([key, value], index) => (
+        <React.Fragment key={key}>
+          <InfoRow label={key} value={value} />
+          {index < Object.keys(data).length - 1 ? (
+            <hr className="border-gray-200" />
+          ) : null}
+        </React.Fragment>
+      ))}
+    </div>
+  </div>
+);
 
 export default InfoCard;

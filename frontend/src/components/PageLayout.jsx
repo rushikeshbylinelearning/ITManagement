@@ -1,53 +1,31 @@
 import React from 'react';
-import { Paper, Box, Typography } from '@mui/material';
-import { useNotifications } from '@/hooks/useNotifications';
 
 /**
  * A master layout component for all pages.
- * It provides a consistent Paper container, a header with a title, and an action area.
- * @param {string} title - The title to be displayed at the top of the page.
- * @param {React.ReactNode} actions - Optional action elements, like buttons, to be displayed on the right.
- * @param {React.ReactNode} children - The main content of the page (e.g., a table, a grid of cards).
+ * It provides a consistent container, a header with a title, and an action area.
  */
-const PageLayout = ({ title, actions, children }) => {
-    return (
-        // This Paper component is the main container for every page.
-        // It's a flex container that grows to fill all available space.
-        <Paper 
-            elevation={0} 
-            sx={{
-                p: 3,
-                borderRadius: 2,
-                display: 'flex',
-                flexDirection: 'column',
-                flexGrow: 1, // This makes it fill the vertical space
-            }}
-        >
-            {/* Page Header Section */}
-            <Box 
-                sx={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    mb: 3, // Margin below the header
-                }}
-            >
-                <Typography variant="h4" component="h1">
-                    {title}
-                </Typography>
-                {/* Action area for buttons like "Add New" */}
-                <Box>
-                    {actions}
-                </Box>
-            </Box>
+const PageLayout = ({ title, actions, children, compact = true }) => {
+  const pad = compact ? 'px-2.5 pb-2.5' : 'px-4 pb-4';
+  const headerPad = compact ? 'pt-2.5 mb-3' : 'pt-4 mb-4';
 
-            {/* Main Page Content Area */}
-            {/* This box will contain the table or cards and will grow to fill space */}
-            <Box sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column' }}>
-                {children}
-            </Box>
-        </Paper>
-    );
+  return (
+    <div
+      className={`flex min-h-0 flex-grow flex-col items-stretch rounded-none bg-white ${pad}`}
+    >
+      {title ? (
+        <header
+          className={`flex items-center justify-between ${headerPad}`}
+        >
+          <h1 className="text-xl font-bold text-gray-900">{title}</h1>
+          <div>{actions}</div>
+        </header>
+      ) : null}
+
+      <div className="flex min-h-0 flex-grow flex-col justify-start [&>*]:min-h-0 [&>*]:w-full [&>*]:flex-[1_1_auto]">
+        {children}
+      </div>
+    </div>
+  );
 };
 
 export default PageLayout;

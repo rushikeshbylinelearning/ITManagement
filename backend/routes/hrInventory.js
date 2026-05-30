@@ -1,11 +1,14 @@
+// routes/hrInventory.js
+
 const express = require('express');
 const router = express.Router();
 const mongoose = require('mongoose');
 const HRInventoryItem = require('../models/HRInventoryItem');
-const User = require('../models/User');
-const auth = require('../middleware/auth');
+const { protect, authorize } = require('../middleware/auth');
 
-router.use(auth);
+// ✅ SECURED: All HR inventory routes are now protected and restricted
+// to admins and technicians for management.
+router.use(protect, authorize('admin', 'technician'));
 
 // GET all HR inventory items
 router.get('/', async (req, res) => {
@@ -39,8 +42,6 @@ router.get('/:id', async (req, res) => {
 // POST create new HR inventory item
 router.post('/', async (req, res) => {
   try {
-    console.log('📥 POST /api/hr-inventory body:', req.body);
-
     const newItem = new HRInventoryItem(req.body);
     await newItem.save();
 

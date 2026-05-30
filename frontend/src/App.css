@@ -1,78 +1,36 @@
 /* ==========================================================================
    APP.CSS - GLOBAL STYLES & APPLICATION LAYOUT
-   This file establishes the foundational look, feel, and structure
-   for the entire application.
    ========================================================================== */
 
 /* ===== GLOBAL STYLES & ROOT CONTAINER ===== */
-
 :root {
-  /* Define the sidebar width as a global variable.
-     This is the key to making layouts aware of the sidebar.
-     You can override this on your specific sidebar component if needed. */
-  --sidebar-width: 15rem; /* 240px */
+  --sidebar-width: 220px;
 }
 
 #root {
   width: 100%;
-  min-height: 100vh;
-  /* The background is set on the root to cover the entire viewport */
-  background: linear-gradient(135deg, var(--neutral-50) 0%, var(--neutral-100) 100%);
-  position: relative;
-  overflow-x: hidden;
-}
-
-#root::before {
-  content: '';
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
   height: 100%;
-  background:
-    radial-gradient(circle at 20% 80%, var(--primary-100) 0%, transparent 40%),
-    radial-gradient(circle at 80% 20%, var(--secondary-100) 0%, transparent 40%);
-  opacity: 0.5;
-  z-index: -1;
-  animation: backgroundShift 25s ease-in-out infinite alternate;
-  will-change: transform;
-}
-
-@keyframes backgroundShift {
-  0% {
-    transform: scale(1) rotate(0deg);
-  }
-  100% {
-    transform: scale(1.1) rotate(2deg);
-  }
+  background-color: var(--theme-bg-main);
+  position: relative;
 }
 
 /* ===== CORE APPLICATION LAYOUT ===== */
-/* This is the main flex container for the Sidebar + Main Content layout */
 .app-layout {
   display: flex;
   min-height: 100vh;
   width: 100%;
 }
 
-/* ===== MAIN CONTENT AREA ===== */
-/* This container holds all the page content to the right of the sidebar */
 .main-content-area {
   flex-grow: 1;
-  /* Allow this area to scroll independently */
   overflow-y: auto;
-  /*
-    The width is calculated to fill the space left by the sidebar.
-    This is essential for positioning content within this area correctly.
-  */
   width: calc(100% - var(--sidebar-width));
   display: flex;
   flex-direction: column;
 }
 
-/* This is the direct wrapper for page components, providing padding. */
 .page-content-wrapper {
-  padding: var(--spacing-8);
+  padding: var(--spacing-4);
   width: 100%;
   flex-grow: 1;
   display: flex;
@@ -80,129 +38,125 @@
   align-items: center;
 }
 
+/*
+==========================================================================
+  ★ CORE LAYOUT FIX ★
+  These global rules target all page components to ensure consistent behavior.
+==========================================================================
+*/
 
-/* ===== PAGE TRANSITIONS (for React Transition Group) ===== */
-/* These classes control the fade-and-slide animation between pages. */
+/* 1. Targets all main page containers (e.g., .inventory-page-container) */
+[class*="-page-container"], .hr-dashboard-page {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1; /* Makes the page fill the vertical space */
+  min-height: 0; /* Prevents min-height from breaking flexbox */
+}
 
+/* 2. Targets the main white card/wrapper inside each page */
+[class*="-content-wrapper"] {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  width: 100%;
+  max-width: 100%; /* Ensures it doesn't overflow its parent */
+  overflow: hidden; /* Hide overflow on the card itself */
+  border-radius: var(--radius-xl);
+}
+
+/* 3. Scrollable area: flex child; table scrolls inside (AppViewportFit.css) */
+.scrollable-area {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 4. Make table headers sticky for better scrolling */
+[class*="-table-container"] {
+  flex-grow: 1;
+  overflow: auto; /* The direct parent of the table needs overflow */
+}
+
+[class*="-list-table"] thead th {
+  position: sticky;
+  top: 0;
+  z-index: 10; /* Ensure header stays above table content */
+  background-color: #f8f9fa; /* Re-declare background to prevent transparency */
+  box-shadow: 0 1px 0 #e0e0e0;
+}
+
+/* 5. Standardize page headers — compact density */
+[class*="-list-header"] {
+  padding: var(--spacing-3) var(--spacing-4);
+  gap: var(--spacing-3);
+}
+
+[class*="-list-title"] {
+  font-size: var(--font-size-xl);
+  line-height: var(--line-height-tight);
+}
+
+[class*="-filters-container"] {
+  padding: var(--spacing-3) var(--spacing-4);
+  gap: var(--spacing-3);
+}
+
+[class*="-table-container"] {
+  padding: var(--spacing-2) var(--spacing-4) 0;
+}
+
+[class*="-list-table"] thead th,
+[class*="-list-table"] tbody td {
+  padding: var(--spacing-2) var(--spacing-3);
+}
+
+[class*="-content-wrapper"] {
+  border-radius: var(--radius-xl);
+}
+
+/* ===== PAGE TRANSITIONS ===== */
 .page-enter {
   opacity: 0;
-  transform: translateY(2rem);
+  transform: translateY(1rem);
 }
 .page-enter-active {
   opacity: 1;
   transform: translateY(0);
   transition: opacity 300ms ease-out, transform 300ms ease-out;
 }
-.page-exit {
-  opacity: 1;
-  transform: translateY(0);
-}
 .page-exit-active {
   opacity: 0;
-  transform: translateY(-2rem);
-  transition: opacity 300ms ease-in, transform 300ms ease-in;
 }
 
-
-/* ===== GLOBAL UTILITY CLASSES ===== */
-
-/* --- Loading States --- */
-.loading-container {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--spacing-16);
-  width: 100%;
-  flex-grow: 1;
-}
-
-.loading-spinner {
-  width: 2.5rem; /* 40px */
-  height: 2.5rem; /* 40px */
-  border: 0.25rem solid var(--neutral-200); /* 4px */
-  border-top-color: var(--primary-600);
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-
-/* src/styles/global.css or App.css */
-
-.page-title {
-  font-size: 3rem; /* Increase as needed */
-  font-weight: 800;
-  color: #1f2937; /* Tailwind: slate-800 */
-  text-align: center;
-  margin: 40px 0 20px 0;
-  line-height: 1.2;
-}
-
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
-/* --- Feedback States (Error / Success) --- */
-.feedback-container {
+/* ===== PAGE LOADING (Suspense fallback) ===== */
+.page-loading-spinner {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: var(--spacing-8);
-  text-align: center;
-  background: white;
-  border-radius: var(--radius-2xl);
-  box-shadow: var(--shadow-lg);
-  border: 1px solid var(--neutral-200);
-  margin-top: var(--spacing-8);
+  min-height: 60vh;
+  gap: 1rem;
 }
 
-.feedback-container.error {
-  border-color: var(--error-200);
-}
-.feedback-container.success {
-  border-color: var(--success-200);
-}
-
-.feedback-icon {
-  font-size: var(--font-size-4xl);
-  margin-bottom: var(--spacing-4);
-}
-.feedback-icon.error { color: var(--error-600); }
-.feedback-icon.success { color: var(--success-600); }
-
-.feedback-title {
-  font-size: var(--font-size-xl);
-  font-weight: var(--font-weight-semibold);
-  margin-bottom: var(--spacing-2);
+.page-loading-spinner-ring {
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 3px solid #e2e8f0;
+  border-top-color: #d32f2f;
+  border-radius: 50%;
+  animation: page-loading-spin 0.8s linear infinite;
 }
 
-.feedback-message {
-  color: var(--neutral-600);
-  max-width: 40ch;
+.page-loading-spinner-text {
+  font-size: 0.875rem;
+  color: #64748b;
 }
 
-
-/* ===== RESPONSIVE ADJUSTMENTS ===== */
-
-@media (max-width: 48rem) { /* 768px */
-  .app-layout {
-    flex-direction: column;
-  }
-  .main-content-area {
-    width: 100%;
-    /* Reset sidebar-related spacing for mobile */
-    margin-left: 0;
-  }
-  .page-content-wrapper {
-    padding: var(--spacing-4);
-  }
-  #root::before {
-    background: radial-gradient(circle at 50% 80%, var(--primary-100) 0%, transparent 70%);
-  }
-}
-
-@media (max-width: 30rem) { /* 480px */
-  .page-content-wrapper {
-    padding: var(--spacing-4) var(--spacing-2);
+@keyframes page-loading-spin {
+  to {
+    transform: rotate(360deg);
   }
 }

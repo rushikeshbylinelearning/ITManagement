@@ -1,0 +1,265 @@
+/* HRPage.css - Adapted from UserListPage.css for a unified design */
+
+/* ===== MAIN CONTAINER ===== */
+.hr-dashboard-page {
+  min-height: 100vh; /* Use min-height for full viewport */
+  display: flex;
+  width: 100%; /* Make width responsive */
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  background: #f8f9fa; /* Changed to a light grey background */
+  position: relative;
+  overflow-y: auto; /* Allow scrolling */
+  padding: var(--spacing-4); /* Add some padding for smaller screens */
+}
+
+@keyframes backgroundFloat {
+  0% { transform: scale(1) rotate(0deg); }
+  100% { transform: scale(1.05) rotate(1deg); }
+}
+
+/* ===== CONTENT WRAPPER ===== */
+.hr-dashboard-content-wrapper {
+  width: 100%;
+  max-width: 1200px; /* Set a max-width for large screens */
+  margin: var(--spacing-3) auto; /* Center the container */
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(20px);
+  border-radius: var(--radius-3xl);
+  box-shadow: var(--shadow-2xl);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  overflow: hidden;
+  position: relative;
+  z-index: 1;
+  animation: fadeInScale 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+  display: flex;
+  flex-direction: column;
+}
+
+@keyframes fadeInScale {
+  from { opacity: 0; transform: scale(0.95) translateY(20px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+/* ===== PAGE HEADER ===== */
+.hr-dashboard-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--spacing-4);
+  padding: var(--spacing-3) var(--spacing-4);
+  background: #2C3E50;  /* UPDATED: Red theme color */
+  border-bottom: 1px solid #B71C1C; /* UPDATED: Darker red border */
+}
+
+.hr-dashboard-title {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+  color: white;
+  margin: 0;
+  text-shadow: 0 1px 3px rgba(0,0,0,0.2);
+}
+
+/* ===== DASHBOARD GRID & CARDS ===== */
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: var(--spacing-4);
+  padding: var(--spacing-4);
+}
+
+.dashboard-card {
+  background: white;
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg);
+  padding: var(--spacing-4);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  border: 1px solid var(--neutral-200);
+  transition: all var(--transition-base);
+}
+
+.dashboard-card:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--shadow-2xl);
+  border-color: #D32F2F; /* UPDATED: Red theme color */
+}
+
+/* You can add more specific card content styles here */
+.card-title {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  color: var(--neutral-700);
+  margin-bottom: var(--spacing-2);
+}
+
+.card-value {
+  font-size: var(--font-size-3xl);
+  font-weight: var(--font-weight-bold);
+  color: #B71C1C; /* UPDATED: Darker red theme color */
+  margin-bottom: var(--spacing-4);
+}
+
+.card-description {
+  font-size: var(--font-size-sm);
+  color: var(--neutral-500);
+}
+
+/* ===== LOADING & EMPTY STATES ===== */
+.hr-dashboard-feedback-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--spacing-10);
+  min-height: 35vh;
+}
+.hr-dashboard-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-6);
+}
+.hr-dashboard-spinner {
+  width: 50px;
+  height: 50px;
+  border: 4px solid var(--neutral-200);
+  border-top: 4px solid #D32F2F; /* UPDATED: Red theme color */
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+.hr-dashboard-loading-text {
+  color: var(--neutral-600);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-medium);
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+/* ===== RESPONSIVE DESIGN ===== */
+@media (max-width: 992px) {
+  .hr-dashboard-page {
+    padding: var(--spacing-4);
+  }
+}
+
+@media (max-width: 768px) {
+  .hr-dashboard-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .dashboard-grid {
+    grid-template-columns: 1fr; /* Stack cards vertically on mobile */
+    padding: var(--spacing-4);
+    gap: var(--spacing-4);
+  }
+}
+/* Add this to HRDashboardPage.css */
+
+.dashboard-nav-buttons {
+  display: flex;
+  gap: var(--spacing-2);
+}
+
+.nav-btn {
+  padding: var(--spacing-2) var(--spacing-4);
+  background: transparent;
+  color: white;
+  border: 1px solid rgba(255, 255, 255, 0.5); /* UPDATED: More visible border */
+  border-radius: var(--radius-lg);
+  font-weight: var(--font-weight-semibold);
+  font-size: var(--font-size-sm);
+  transition: all var(--transition-base);
+  cursor: pointer;
+}
+
+.nav-btn:hover {
+  background: rgba(255,255,255, 0.2);
+  border-color: white;
+}
+
+.nav-btn.active {
+  background: white;
+  color: #D32F2F; /* UPDATED: Red theme color */
+  font-weight: var(--font-weight-bold);
+  border-color: white;
+}
+/* Add these styles to your existing HRDashboardPage.css */
+
+.dashboard-scroll-container {
+  padding: var(--spacing-4);
+  overflow-y: auto;
+  /* Let the container's flex property manage height */
+}
+
+.dashboard-section-title {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-semibold);
+  color: var(--neutral-800);
+  margin-bottom: var(--spacing-4);
+  padding-bottom: var(--spacing-2);
+  border-bottom: 1px solid var(--neutral-200);
+}
+
+.dashboard-card.clickable {
+  cursor: pointer;
+}
+
+.dashboard-card.clickable:hover {
+  border-color: #D32F2F; /* UPDATED: Red theme color */
+  background-color: #FFEBEE; /* UPDATED: Light red theme color */
+}
+
+.dashboard-card.list-card {
+  grid-column: 1 / -1;
+  align-items: flex-start;
+  text-align: left;
+}
+
+.dashboard-card.list-card ul {
+  list-style-type: disc;
+  padding-left: 20px;
+  margin: 0;
+  width: 100%;
+}
+
+.dashboard-card.list-card li {
+  font-size: var(--font-size-base);
+  color: var(--neutral-700);
+  margin-bottom: var(--spacing-2);
+}
+/* Add this to HRInventoryPage.css - Note: This should ideally be in HRInventoryPage.css but following prompt structure */
+
+.active-filter-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--spacing-3) var(--spacing-6);
+  background-color: #FFCDD2; /* UPDATED: Light red theme color */
+  color: #B71C1C; /* UPDATED: Dark red theme color */
+  font-size: var(--font-size-sm);
+  border-bottom: 1px solid #E57373; /* UPDATED: Mid red theme color */
+}
+
+.active-filter-bar button {
+  background: #EF9A9A; /* UPDATED: Light red theme color */
+  border: none;
+  border-radius: var(--radius-full);
+  color: #B71C1C; /* UPDATED: Dark red theme color */
+  font-weight: bold;
+  cursor: pointer;
+  padding: var(--spacing-1) var(--spacing-3);
+  transition: background-color var(--transition-base);
+}
+
+.active-filter-bar button:hover {
+  background-color: #E57373; /* UPDATED: Mid red theme color */
+}

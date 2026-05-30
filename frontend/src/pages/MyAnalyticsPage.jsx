@@ -1,20 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, CircularProgress } from '@mui/material';
 import {
-  ConfirmationNumber as TicketIcon,
-  CheckCircle as ResolvedIcon,
-  HourglassTop as OpenIcon,
-  Computer as AssetIcon,
-  History as HistoryIcon,
-  Timeline as TimelineIcon,
-  AddComment as CommentIcon,
-} from '@mui/icons-material';
+  Ticket,
+  CheckCircle,
+  Hourglass,
+  Monitor,
+  History,
+  TrendingUp,
+  MessageSquare,
+} from 'lucide-react';
 import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from 'recharts';
 import { format, formatDistanceToNow } from 'date-fns';
-
-import '@/styles/MyAnalyticsPage.css'; // This is the new CSS file we will create
+import Banner from '@/components/ui/Banner';
+import '@/styles/MyAnalyticsPage.css';
 
 const StatsCard = ({ title, value, icon, colorClass }) => (
   <div className={`stats-card ${colorClass || ''}`}>
@@ -32,9 +31,7 @@ const AnalyticsSection = ({ title, icon, children }) => (
       {icon}
       <h2>{title}</h2>
     </header>
-    <div className="analytics-section-content">
-      {children}
-    </div>
+    <div className="analytics-section-content">{children}</div>
   </div>
 );
 
@@ -48,7 +45,6 @@ const MyAnalyticsPage = () => {
       setLoading(true);
       setError('');
       try {
-        // --- MOCK DATA FOR DEMONSTRATION ---
         const mockApiResponse = {
           kpiStats: {
             totalTickets: 8,
@@ -91,7 +87,7 @@ const MyAnalyticsPage = () => {
           setAnalyticsData(mockApiResponse);
           setLoading(false);
         }, 1500);
-      } catch (err) {
+      } catch {
         setError('Could not load your analytics data.');
         setLoading(false);
       }
@@ -101,12 +97,18 @@ const MyAnalyticsPage = () => {
   }, []);
 
   const renderActivityIcon = (type) => {
+    const cls = 'h-5 w-5';
     switch (type) {
-      case 'ticket_created': return <TicketIcon />;
-      case 'ticket_resolved': return <ResolvedIcon />;
-      case 'asset_assigned': return <AssetIcon />;
-      case 'comment_added': return <CommentIcon />;
-      default: return <HistoryIcon />;
+      case 'ticket_created':
+        return <Ticket className={cls} aria-hidden />;
+      case 'ticket_resolved':
+        return <CheckCircle className={cls} aria-hidden />;
+      case 'asset_assigned':
+        return <Monitor className={cls} aria-hidden />;
+      case 'comment_added':
+        return <MessageSquare className={cls} aria-hidden />;
+      default:
+        return <History className={cls} aria-hidden />;
     }
   };
 
@@ -120,46 +122,73 @@ const MyAnalyticsPage = () => {
         {loading ? (
           <div className="analytics-feedback-wrapper">
             <div className="analytics-page-loading">
-              <div className="analytics-page-spinner"></div>
+              <div className="analytics-page-spinner" />
               <p className="analytics-page-loading-text">Loading Your Dashboard...</p>
             </div>
           </div>
         ) : error ? (
           <div className="analytics-feedback-wrapper">
-            <Alert severity="error">{error}</Alert>
+            <Banner severity="error">{error}</Banner>
           </div>
         ) : !analyticsData ? (
           <div className="analytics-feedback-wrapper">
-            <Alert severity="info">No analytics data is available for your account yet.</Alert>
+            <Banner severity="info">No analytics data is available for your account yet.</Banner>
           </div>
         ) : (
           <div className="analytics-grid-container">
             <div className="kpi-grid">
-              <StatsCard title="Total Tickets Raised" value={analyticsData.kpiStats.totalTickets} icon={<TicketIcon />} colorClass="color-blue" />
-              <StatsCard title="Open Tickets" value={analyticsData.kpiStats.openTickets} icon={<OpenIcon />} colorClass="color-orange" />
-              <StatsCard title="Resolved Tickets" value={analyticsData.kpiStats.resolvedTickets} icon={<ResolvedIcon />} colorClass="color-green" />
-              <StatsCard title="Assets Assigned" value={analyticsData.kpiStats.assetsAssigned} icon={<AssetIcon />} colorClass="color-purple" />
+              <StatsCard
+                title="Total Tickets Raised"
+                value={analyticsData.kpiStats.totalTickets}
+                icon={<Ticket className="h-6 w-6" aria-hidden />}
+                colorClass="color-blue"
+              />
+              <StatsCard
+                title="Open Tickets"
+                value={analyticsData.kpiStats.openTickets}
+                icon={<Hourglass className="h-6 w-6" aria-hidden />}
+                colorClass="color-orange"
+              />
+              <StatsCard
+                title="Resolved Tickets"
+                value={analyticsData.kpiStats.resolvedTickets}
+                icon={<CheckCircle className="h-6 w-6" aria-hidden />}
+                colorClass="color-green"
+              />
+              <StatsCard
+                title="Assets Assigned"
+                value={analyticsData.kpiStats.assetsAssigned}
+                icon={<Monitor className="h-6 w-6" aria-hidden />}
+                colorClass="color-purple"
+              />
             </div>
 
-            <AnalyticsSection title="Ticket Creation Trend" icon={<TimelineIcon />}>
+            <AnalyticsSection
+              title="Ticket Creation Trend"
+              icon={<TrendingUp className="h-5 w-5" aria-hidden />}
+            >
               <ResponsiveContainer width="100%" height={300}>
                 <BarChart data={analyticsData.ticketTrend} margin={{ top: 5, right: 20, left: -10, bottom: 5 }}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} />
                   <XAxis dataKey="month" tick={{ fontSize: 12 }} />
                   <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
-                  <Tooltip cursor={{fill: 'rgba(238, 242, 255, 0.6)'}} contentStyle={{ borderRadius: '8px', border: '1px solid #ddd' }} />
+                  <Tooltip
+                    cursor={{ fill: 'rgba(238, 242, 255, 0.6)' }}
+                    contentStyle={{ borderRadius: '8px', border: '1px solid #ddd' }}
+                  />
                   <Bar dataKey="tickets" fill="#4f46e5" name="Tickets Created" barSize={30} radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </AnalyticsSection>
 
-            <AnalyticsSection title="Recent Activity" icon={<HistoryIcon />}>
+            <AnalyticsSection
+              title="Recent Activity"
+              icon={<History className="h-5 w-5" aria-hidden />}
+            >
               <ul className="activity-log-list">
                 {analyticsData.activityLog.map((log, index) => (
                   <li key={index} className={`activity-item type-${log.type}`}>
-                    <div className="activity-icon-wrapper">
-                      {renderActivityIcon(log.type)}
-                    </div>
+                    <div className="activity-icon-wrapper">{renderActivityIcon(log.type)}</div>
                     <div className="activity-details">
                       <p className="activity-description">{log.description}</p>
                       <p className="activity-timestamp" title={format(log.timestamp, 'PPpp')}>

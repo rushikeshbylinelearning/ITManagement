@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { getAllInquiries, updateInquiryStatus, deleteInquiry } from '@/services/api';
 import { Search, Plus, Trash2, Eye, X, AlertCircle, Inbox } from 'lucide-react';
-import '../styles/InquiryListPage.css'; // Your new CSS file
+import "../styles/AllocationPage.css";
 
 // Constants for filter dropdowns
 const statusOptions = ['Open', 'In Progress', 'Fulfilled', 'Rejected'];
@@ -116,19 +116,19 @@ function InquiryListPage() {
   const renderContent = () => {
     if (loading) {
       return (
-        <div className="inquiry-page-feedback-wrapper">
+        <div className="allocation-page-feedback-wrapper">
           <div className="inquiry-page-spinner"></div>
-          <p className="inquiry-page-feedback-text">Loading Inquiries...</p>
+          <p className="allocation-page-loading-text">Loading Inquiries...</p>
         </div>
       );
     }
 
     if (error) {
       return (
-        <div className="inquiry-page-feedback-wrapper">
+        <div className="allocation-page-feedback-wrapper">
           <AlertCircle size={48} className="text-red-500" />
-          <p className="inquiry-page-feedback-text">{error}</p>
-          <button onClick={fetchInquiries} className="new-inquiry-btn">
+          <p className="allocation-page-loading-text">{error}</p>
+          <button onClick={fetchInquiries} className="new-allocation-btn">
             Retry
           </button>
         </div>
@@ -137,11 +137,11 @@ function InquiryListPage() {
     
     if (filteredInquiries.length === 0) {
       return (
-        <div className="inquiry-page-feedback-wrapper">
+        <div className="allocation-page-feedback-wrapper">
           <Inbox size={48} className="text-gray-400" />
-          <p className="inquiry-page-feedback-text">No Inquiries Found</p>
-          <p className="inquiry-page-feedback-subtext">Try adjusting your search or filter criteria.</p>
-           <button onClick={handleClearFilters} className="new-inquiry-btn">
+          <p className="allocation-page-loading-text">No Inquiries Found</p>
+          <p className="allocation-page-loading-text">Try adjusting your search or filter criteria.</p>
+           <button onClick={handleClearFilters} className="new-allocation-btn">
             Clear Filters
           </button>
         </div>
@@ -149,46 +149,48 @@ function InquiryListPage() {
     }
 
     return (
-      <div className="inquiry-table-container">
-        <table className="inquiry-list-table">
-          <thead>
-            <tr>
-              <th>User</th>
-              <th>Description</th>
-              <th>Type</th>
-              <th>Urgency</th>
-              <th>Status</th>
-              <th>Date</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody className={isFiltering ? 'is-filtering' : ''}>
-            {filteredInquiries.map(inquiry => (
-              <tr key={inquiry._id}>
-                <td data-label="User">{inquiry.user?.name || inquiry.user?.email || 'N/A'}</td>
-                <td data-label="Description" style={{ whiteSpace: 'normal', maxWidth: '300px' }}>{inquiry.description}</td>
-                <td data-label="Type">
-                  <span className={getChipClassName('type', inquiry.type)}>{inquiry.type}</span>
-                </td>
-                <td data-label="Urgency">
-                  <span className={getChipClassName('urgency', inquiry.urgency)}>{inquiry.urgency}</span>
-                </td>
-                <td data-label="Status">
-                  <span className={getChipClassName('status', inquiry.status)}>{inquiry.status}</span>
-                </td>
-                <td data-label="Date">{new Date(inquiry.createdAt).toLocaleDateString()}</td>
-                <td data-label="Actions" className="actions-cell">
-                  <button onClick={() => handleViewDetails(inquiry)} className="action-btn" title="View Details">
-                    <Eye size={16} />
-                  </button>
-                  <button onClick={() => handleDeleteInquiry(inquiry._id)} className="action-btn delete" title="Delete Inquiry">
-                    <Trash2 size={16} />
-                  </button>
-                </td>
+      <div className="scrollable-area">
+        <div className="allocation-table-container">
+          <table className="allocation-list-table">
+            <thead>
+              <tr>
+                <th>User</th>
+                <th>Description</th>
+                <th>Type</th>
+                <th>Urgency</th>
+                <th>Status</th>
+                <th>Date</th>
+                <th>Actions</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className={isFiltering ? 'is-filtering' : ''}>
+              {filteredInquiries.map(inquiry => (
+                <tr key={inquiry._id} onClick={() => handleViewDetails(inquiry)} className="clickable-row">
+                  <td data-label="User">{inquiry.user?.name || inquiry.user?.email || 'N/A'}</td>
+                  <td data-label="Description" style={{ whiteSpace: 'normal', maxWidth: '300px' }}>{inquiry.description}</td>
+                  <td data-label="Type">
+                    <span className={getChipClassName('type', inquiry.type)}>{inquiry.type}</span>
+                  </td>
+                  <td data-label="Urgency">
+                    <span className={getChipClassName('urgency', inquiry.urgency)}>{inquiry.urgency}</span>
+                  </td>
+                  <td data-label="Status">
+                    <span className={getChipClassName('status', inquiry.status)}>{inquiry.status}</span>
+                  </td>
+                  <td data-label="Date">{new Date(inquiry.createdAt).toLocaleDateString()}</td>
+                  <td data-label="Actions" className="actions-cell" onClick={(e) => e.stopPropagation()}>
+                    <button onClick={() => handleViewDetails(inquiry)} className="action-btn edit" title="View Details">
+                      <Eye size={16} />
+                    </button>
+                    <button onClick={() => handleDeleteInquiry(inquiry._id)} className="action-btn delete" title="Delete Inquiry">
+                      <Trash2 size={16} />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     );
   };
@@ -242,19 +244,19 @@ function InquiryListPage() {
   };
 
   return (
-    <div className="inquiry-page-container">
-      <div className="inquiry-content-wrapper">
+    <div className="allocation-page-container">
+      <div className="allocation-content-wrapper">
         {/* Header */}
-        <div className="inquiry-list-header">
-          <h1 className="inquiry-list-title">Requirement Inquiries</h1>
-          <button className="new-inquiry-btn">
+        <header className="allocation-list-header">
+          <h1 className="allocation-list-title">Requirement Inquiries</h1>
+          <button className="new-allocation-btn">
             <Plus size={18} />
             New Inquiry
           </button>
-        </div>
+        </header>
 
         {/* Filters */}
-        <div className="inquiry-filters-container">
+        <div className="allocation-filters-container">
           <div className="filter-input-group">
             <Search size={18} className="filter-icon" />
             <input

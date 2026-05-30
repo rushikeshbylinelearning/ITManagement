@@ -1,21 +1,21 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, Suspense, lazy } from 'react';
 import api from '@/services/api';
-import '../styles/InventoryPage.css'; // This CSS file is correct
-import WarrantyStatus from '@/components/WarrantyStatus';
+import { useViewportTableRows } from '@/hooks/useViewportTableRows';
+import "../styles/AllocationPage.css";
+import ListPageHero from '@/components/ListPageHero';
 
-import {
-  Alert, Pagination, Stack, Link, Dialog, DialogTitle, DialogContent,
-  DialogActions, Button, TextField, Select, MenuItem, FormControl, InputLabel, Snackbar, Checkbox, FormControlLabel,
-  Toolbar, Typography, Tooltip, IconButton, Box, CircularProgress, TableSortLabel,
-  Menu, List, ListItem, ListItemText, Divider, ListItemIcon, 
-  InputAdornment
-} from '@mui/material';
-import { visuallyHidden } from '@mui/utils';
-import { alpha } from '@mui/material/styles';
-import { 
-    Search as SearchIcon, Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, 
-    FilterList as FilterListIcon 
-} from '@mui/icons-material';
+// Lazy load heavy components
+const WarrantyStatus = lazy(() => import('@/components/WarrantyStatus'));
+
+import { Search, Plus, Pencil, Trash2 } from 'lucide-react';
+import Spinner from '@/components/ui/Spinner';
+import Banner from '@/components/ui/Banner';
+import Modal from '@/components/ui/Modal';
+import Toast from '@/components/ui/Toast';
+import Pagination from '@/components/ui/Pagination';
+
+const fieldClass =
+  'w-full rounded border border-gray-300 px-3 py-2 text-sm focus:border-[#D32F2F] focus:outline-none focus:ring-1 focus:ring-[#D32F2F]';
 
 // --- All configs remain the same ---
 const allFormFields = [
@@ -64,12 +64,12 @@ function InventoryPage() {
   // All state declarations remain the same
   const [inventory, setInventory] = useState([]);
   const [users, setUsers] = useState([]);
-  const [componentTypes, setComponentTypes] = useState([]); 
+  const [componentTypes, setComponentTypes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 15;
+  const itemsPerPage = useViewportTableRows({ min: 8, max: 14, fallback: 10 });
   const [sortConfig, setSortConfig] = useState({ key: 'updatedAt', direction: 'desc' });
   const [filters, setFilters] = useState({});
   const [filterMenu, setFilterMenu] = useState({ anchorEl: null, columnId: null });
@@ -94,7 +94,7 @@ function InventoryPage() {
       setLoading(true);
       try {
         const [invRes, usersRes, typesRes] = await Promise.all([
-          api.get('/inventory'), 
+          api.get('/inventory'),
           api.get('/users'),
           api.get('/component-types')
         ]);
@@ -102,16 +102,16 @@ function InventoryPage() {
         setUsers(usersRes.data);
         setComponentTypes(typesRes.data);
         setError('');
-      } catch (err) { 
-        setError('Could not load data. Ensure you are logged in and have the correct permissions.'); 
-      } finally { 
-        setLoading(false); 
+      } catch (err) {
+        setError('Could not load data. Ensure you are logged in and have the correct permissions.');
+      } finally {
+        setLoading(false);
       }
     };
     fetchInitialData();
   }, []);
 
-  const searchedInventory = useMemo(() => 
+  const searchedInventory = useMemo(() =>
     inventory.filter(item =>
       Object.values(item).some(value => String(value).toLowerCase().includes(searchTerm.toLowerCase())) ||
       Object.values(item.specifications || {}).some(value => String(value).toLowerCase().includes(searchTerm.toLowerCase()))
@@ -127,29 +127,62 @@ function InventoryPage() {
         });
     });
   }, [searchedInventory, filters]);
-  
+
+  // ===================================================================
+  // === THE FIX: Updated sorting logic to hoist "Mouse" to the top ===
+  // ===================================================================
   const sortedInventory = useMemo(() => {
-    if (!sortConfig.key) return filteredInventory;
-    return [...filteredInventory].sort((a, b) => {
+    // Create a mutable copy of the filtered inventory
+    const sortableInventory = [...filteredInventory];
+
+    // First, apply the user's chosen sort configuration (e.g., by date, name)
+    sortableInventory.sort((a, b) => {
+        if (!sortConfig.key) return 0; // No sort key, maintain original order
+
         const aValue = getNestedValue(a, sortConfig.key);
         const bValue = getNestedValue(b, sortConfig.key);
+
         if (aValue === null || aValue === undefined) return 1;
         if (bValue === null || bValue === undefined) return -1;
+
         const valA = typeof aValue === 'string' ? aValue.toLowerCase() : aValue;
         const valB = typeof bValue === 'string' ? bValue.toLowerCase() : bValue;
+
         if (valA < valB) return sortConfig.direction === 'asc' ? -1 : 1;
         if (valA > valB) return sortConfig.direction === 'asc' ? 1 : -1;
         return 0;
     });
+
+    // NOW, APPLY THE SECONDARY "MOUSE FIRST" SORT
+    // This sort will run after the primary sort and will not disrupt it
+    // for items that are not "Mouse".
+    sortableInventory.sort((a, b) => {
+      const isAMouse = a.componentType === 'Mouse';
+      const isBMouse = b.componentType === 'Mouse';
+
+      // If 'a' is a Mouse and 'b' is not, 'a' comes first.
+      if (isAMouse && !isBMouse) {
+        return -1;
+      }
+      // If 'b' is a Mouse and 'a' is not, 'b' comes first.
+      if (!isAMouse && isBMouse) {
+        return 1;
+      }
+      // Otherwise (both are Mouse or neither are Mouse), keep their existing order.
+      return 0;
+    });
+    
+    return sortableInventory;
+
   }, [filteredInventory, sortConfig]);
 
   const currentItems = sortedInventory.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
-  const shouldShowSpecColumns = useMemo(() => 
+  const shouldShowSpecColumns = useMemo(() =>
     currentItems.some(item => ['CPU', 'Laptop'].includes(item.componentType)),
     [currentItems]
   );
-  
+
   const activeDisplayColumns = useMemo(() => {
       if (shouldShowSpecColumns) {
           const serialNumberIndex = baseDisplayColumns.findIndex(c => c.id === 'serialNumber');
@@ -159,12 +192,12 @@ function InventoryPage() {
       }
       return baseDisplayColumns;
   }, [shouldShowSpecColumns]);
-  
+
   const handleSortRequest = (property) => {
     const isAsc = sortConfig.key === property && sortConfig.direction === 'asc';
     setSortConfig({ key: property, direction: isAsc ? 'desc' : 'asc' });
   };
-  
+
   const handleOpenFilterMenu = (event, column) => {
     setFilterMenu({ anchorEl: event.currentTarget, columnId: column.filterKey });
     setTempFilterValues(filters[column.filterKey] || []);
@@ -177,11 +210,11 @@ function InventoryPage() {
   };
 
   const handleTempFilterChange = (value) => {
-    setTempFilterValues(prev => 
+    setTempFilterValues(prev =>
         prev.includes(value) ? prev.filter(v => v !== value) : [...prev, value]
     );
   };
-  
+
   const handleApplyFilters = () => {
     setFilters(prev => ({
         ...prev,
@@ -256,7 +289,7 @@ function InventoryPage() {
     }
     setDialogOpen(true);
   };
-  
+
   const handleFormChange = (e) => {
     const { name, value, type, checked } = e.target;
     const newData = { ...currentItemData, [name]: type === 'checkbox' ? checked : value };
@@ -264,7 +297,7 @@ function InventoryPage() {
     if (name === 'assignedTo' && value) newData.status = 'Assigned';
     setCurrentItemData(newData);
   };
-  
+
   const handleSaveItem = async () => {
     const { componentType, brand, model, serialNumber, status, assignedTo, purchaseDate, warrantyYears, isWarrantyRegistered, invoiceLink, ...specs } = currentItemData;
     let dataToSave = { componentType, brand, model, serialNumber, status, assignedTo, purchaseDate, warrantyYears, isWarrantyRegistered, invoiceLink, specifications: specs };
@@ -289,7 +322,7 @@ function InventoryPage() {
       setSnackbar({ open: true, message: `Error: ${err.response?.data?.msg || 'Operation failed.'}`, severity: 'error' });
     }
   };
-  
+
   const handleDeleteItem = async () => {
     if (!itemToDelete) return;
     try {
@@ -308,7 +341,7 @@ function InventoryPage() {
     setIsSelectAllPages(false);
     setCurrentPage(1);
   };
-  
+
   const handlePageChange = (e, value) => {
     setCurrentPage(value);
     setSelectedItems([]);
@@ -323,7 +356,7 @@ function InventoryPage() {
     setSelectedItems([]);
     setIsSelectAllPages(false);
   };
-  
+
   const handleSelectAllFiltered = () => {
     setSelectedItems(sortedInventory.map((item) => item._id));
     setIsSelectAllPages(true);
@@ -336,14 +369,14 @@ function InventoryPage() {
     else if (selectedIndex === 0) newSelected = newSelected.concat(selectedItems.slice(1));
     else if (selectedIndex === selectedItems.length - 1) newSelected = newSelected.concat(selectedItems.slice(0, -1));
     else if (selectedIndex > 0) newSelected = newSelected.concat(selectedItems.slice(0, selectedIndex), selectedItems.slice(selectedIndex + 1));
-    
+
     setSelectedItems(newSelected);
     setIsSelectAllPages(false);
   };
-  
+
   const handleBulkUpdateFieldChange = (e) => { setBulkUpdateData({ ...bulkUpdateData, field: e.target.value, value: '' }); };
   const handleBulkUpdateValueChange = (e) => { const { value, type, checked } = e.target; setBulkUpdateData({ ...bulkUpdateData, value: type === 'checkbox' ? checked : value }); };
-  
+
   const handleExecuteBulkUpdate = async () => {
     if (!bulkUpdateData.field) {
         setSnackbar({ open: true, message: 'Please select a field to update.', severity: 'error'});
@@ -397,11 +430,15 @@ function InventoryPage() {
         case 'graphicCard':
             return item.specifications?.graphicCard || 'N/A';
         case 'warranty':
-            return <WarrantyStatus expiryDate={item.warrantyExpiry} />;
+            return (
+                <Suspense fallback={<Spinner className="h-4 w-4" />}>
+                    <WarrantyStatus expiryDate={item.warrantyExpiry} />
+                </Suspense>
+            );
         case 'invoiceLink':
-            return item.invoiceLink ? <Link href={item.invoiceLink} target="_blank" rel="noopener">View</Link> : 'N/A';
+            return item.invoiceLink ? <a href={item.invoiceLink} target="_blank" rel="noopener noreferrer" className="text-[#D32F2F] hover:underline">View</a> : 'N/A';
         case 'status':
-            return <span className={`status-chip ${String(item.status).toLowerCase().replace(/\s+/g, '-')}`}>{item.status}</span>;
+            return <span className={`status-chip status-${String(item.status).toLowerCase().replace(/\s+/g, '-')}`}>{item.status}</span>;
         case 'lastUpdated':
             return new Date(item.updatedAt).toLocaleString();
         default:
@@ -409,253 +446,289 @@ function InventoryPage() {
     }
   };
 
-  if (error) return <Alert severity="error" sx={{ m: 4 }}>{error}</Alert>;
+  if (error) return <div className="p-4"><Banner severity="error">{error}</Banner></div>;
 
   const showSelectAllFilteredBanner = isSelectionModeActive && selectedItems.length === currentItems.length && !isSelectAllPages && sortedInventory.length > itemsPerPage;
 
-  // ===== THE FIX IS HERE =====
-  // We use a single root div with the main class name.
-  // The React Fragment <> </> has been removed.
-  // All dialogs are now *inside* this main container.
   return (
-    <div className="inventory-page-container">
-      <div className="inventory-content-wrapper">
-        <header className="inventory-list-header">
-          <h1 className="inventory-list-title">Component Inventory</h1>
-          <button className="add-item-btn" onClick={() => handleOpenDialog()}><AddIcon /> Add Item</button>
-        </header>
-
-        {isSelectionModeActive && selectedItems.length > 0 ? (
-          <Toolbar sx={{ pl: { sm: 2 }, pr: { xs: 1, sm: 1 }, mb: 2, borderRadius: 1, bgcolor: (theme) => alpha(theme.palette.primary.main, 0.15), flexDirection: 'column', alignItems: 'stretch', p: '0 !important' }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', p: '0 8px 0 16px' }}>
-                  <Typography sx={{ flex: '1 1 100%' }} color="inherit" variant="subtitle1" component="div">
-                    {isSelectAllPages ? `All ${selectedItems.length} items selected` : `${selectedItems.length} selected`}
-                  </Typography>
-                  <Tooltip title="Update Selected"><IconButton onClick={() => setBulkUpdateDialogOpen(true)}><EditIcon /></IconButton></Tooltip>
-                  <Tooltip title="Delete Selected"><IconButton onClick={() => setBulkDeleteConfirmOpen(true)}><DeleteIcon /></IconButton></Tooltip>
-              </Box>
-              {showSelectAllFilteredBanner && (
-                  <Box sx={{ p: 2, borderTop: 1, borderColor: 'divider', textAlign: 'center' }}>
-                    <Typography variant="body2">
-                        All {selectedItems.length} items on this page are selected.{' '}
-                        <Link component="button" variant="body2" onClick={handleSelectAllFiltered} sx={{fontWeight: 'bold'}}>
-                            Select all {sortedInventory.length} items
-                        </Link>
-                    </Typography>
-                  </Box>
-              )}
-          </Toolbar>
-        ) : (
-          <div className="inventory-filters-container">
-            <div className="filter-input-group">
-              <SearchIcon className="filter-icon" />
-              <input type="text" className="filter-input has-icon" placeholder="Search inventory... (Ctrl+A to select)" value={searchTerm} onChange={handleSearchChange} />
-            </div>
+    <div className="allocation-page-container">
+      <div className="list-page">
+        <ListPageHero
+          overline="IT & Robotics"
+          titleAccent="Component"
+          titleRest="Inventory"
+          stats={[
+            { label: `${sortedInventory.length} item${sortedInventory.length !== 1 ? 's' : ''}`, accent: true },
+          ]}
+          actions={(
+            <button type="button" className="list-page-btn list-page-btn--primary" onClick={() => handleOpenDialog()}>
+              <Plus className="h-4 w-4" aria-hidden /> New Item
+            </button>
+          )}
+        />
+        <div className="list-page-filters allocation-filters-container">
+          <div className="filter-input-group">
+            <Search className="filter-icon h-4 w-4" aria-hidden />
+            <input type="text" className="filter-input has-icon" placeholder="Search component inventory..."
+              value={searchTerm} onChange={handleSearchChange} />
           </div>
-        )}
-        
-        {loading ? (<Box sx={{display: 'flex', justifyContent: 'center', alignItems: 'center', height: '50vh'}}><CircularProgress /></Box>) : (
-          <>
-            <div className="inventory-table-container">
-              <table className="inventory-list-table">
+        </div>
+        {loading ? (
+          <div className="allocation-page-feedback-wrapper">
+            <Spinner className="h-12 w-12" />
+            <p className="allocation-page-loading-text">Loading Component Inventory...</p>
+          </div>
+        ) : (
+          <div className="list-page-scroll-area scrollable-area">
+            <div className="allocation-table-container">
+              <table className="allocation-list-table">
                 <thead>
                   <tr>
-                    {isSelectionModeActive ? (
-                      <th>
-                        <Checkbox color="primary"
-                          indeterminate={!isSelectAllPages && selectedItems.length > 0 && selectedItems.length < currentItems.length}
-                          checked={isSelectAllPages || (currentItems.length > 0 && selectedItems.length === currentItems.length)}
-                          onChange={handleSelectAll} inputProps={{ 'aria-label': 'select all items on this page' }}/>
-                      </th>
-                    ) : (
-                      <th>SR. NO.</th>
-                    )}
+                    <th>Sr. No.</th>
                     {activeDisplayColumns.map(column => (
-                      <th key={column.id}>
-                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, justifyContent: 'space-between' }}>
-                              {column.sortKey ? (
-                                  <TableSortLabel
-                                      active={sortConfig.key === column.sortKey}
-                                      direction={sortConfig.key === column.sortKey ? sortConfig.direction : 'asc'}
-                                      onClick={() => handleSortRequest(column.sortKey)}
-                                      sx={{flexGrow: 1}}
-                                  >
-                                      {column.label}
-                                      {sortConfig.key === column.sortKey ? <Box component="span" sx={visuallyHidden}>{sortConfig.direction === 'desc' ? 'sorted descending' : 'sorted ascending'}</Box> : null}
-                                  </TableSortLabel>
-                              ) : (
-                                  <span>{column.label}</span>
-                              )}
-                              {column.filterKey && (
-                                  <Tooltip title="Filter">
-                                      <IconButton size="small" onClick={(e) => handleOpenFilterMenu(e, column)}>
-                                          <FilterListIcon fontSize="inherit" color={filters[column.filterKey]?.length > 0 ? 'primary' : 'inherit'} />
-                                      </IconButton>
-                                  </Tooltip>
-                              )}
-                          </Box>
-                      </th>
+                      <th key={column.id}>{column.label}</th>
                     ))}
                     <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {currentItems.map((item, index) => {
-                    const isItemSelected = selectedItems.indexOf(item._id) !== -1;
-                    return (
-                      <tr key={item._id} role="checkbox" aria-checked={isItemSelected} tabIndex={-1} selected={isItemSelected}>
-                        {isSelectionModeActive ? (
-                          <td>
-                            <Checkbox color="primary" checked={isItemSelected} onChange={(event) => handleSelectOne(event, item._id)}
-                              inputProps={{ 'aria-labelledby': `inventory-table-checkbox-${index}` }}/>
-                          </td>
-                        ) : (
-                          <td data-label="SR. NO.">{(currentPage - 1) * itemsPerPage + index + 1}</td>
-                        )}
-                        {activeDisplayColumns.map(column => (
-                          <td key={column.id} data-label={column.label}>
-                              {renderCellContent(item, column.id)}
-                          </td>
-                        ))}
-                        <td data-label="Actions" className="actions-cell">
-                          <button className="action-btn edit" onClick={() => handleOpenDialog(item)}><EditIcon fontSize="small" /></button>
-                          <button className="action-btn delete" onClick={() => { setItemToDelete(item); setDeleteConfirmOpen(true); }}><DeleteIcon fontSize="small" /></button>
+                  {currentItems.map((item, index) => (
+                    <tr key={item._id} onClick={() => handleOpenDialog(item)} className="clickable-row">
+                      <td data-label="Sr. No.">{(currentPage - 1) * itemsPerPage + index + 1}</td>
+                      {activeDisplayColumns.map(column => (
+                        <td key={column.id} data-label={column.label}>
+                          {renderCellContent(item, column.id)}
                         </td>
-                      </tr>
-                    );
-                  })}
+                      ))}
+                      <td data-label="Actions" className="actions-cell" onClick={(e) => e.stopPropagation()}>
+                        <button type="button" className="action-btn edit" onClick={(e) => { e.stopPropagation(); handleOpenDialog(item);}} title="Edit Item"><Pencil className="h-4 w-4" aria-hidden /></button>
+                        <button type="button" className="action-btn delete" onClick={(e) => { e.stopPropagation(); setItemToDelete(item); setDeleteConfirmOpen(true); }} title="Delete Item"><Trash2 className="h-4 w-4" aria-hidden /></button>
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
-            <Stack alignItems="center" sx={{ padding: 'var(--spacing-6)' }}>
+            <div className="list-page-pagination">
               <Pagination count={Math.ceil(sortedInventory.length / itemsPerPage)} page={currentPage} onChange={handlePageChange} />
-            </Stack>
-          </>
+            </div>
+          </div>
         )}
       </div>
-      
-      <Menu
-        anchorEl={filterMenu.anchorEl}
-        open={Boolean(filterMenu.anchorEl)}
-        onClose={handleCloseFilterMenu}
-        MenuListProps={{ 'aria-labelledby': 'filter-menu' }}
-        PaperProps={{ sx: { width: 320, } }}
-      >
-        <Box sx={{ px: 2, py: 1 }}>
-            <TextField
-                fullWidth
-                variant="standard"
-                placeholder="Search..."
-                value={filterSearchTerm}
-                onChange={(e) => setFilterSearchTerm(e.target.value)}
-                InputProps={{
-                    startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment>
-                }}
-            />
-        </Box>
-        <Divider />
-        <List dense sx={{ maxHeight: 250, overflowY: 'auto', p: 0 }}>
-             <ListItem sx={{py: 0}}>
-                <FormControlLabel
-                    label="Select All (Visible)"
-                    control={<Checkbox
-                        size="small"
-                        checked={areAllVisibleSelected}
-                        indeterminate={isAnyVisibleSelected && !areAllVisibleSelected}
-                        onChange={handleSelectAllVisible}
-                    />}
-                />
-            </ListItem>
-            {displayedFilterOptions.map(option => (
-                <ListItem key={option} dense disablePadding sx={{pl: 1}}>
-                    <ListItemIcon sx={{minWidth: 0}}>
-                        <Checkbox
-                            edge="start"
-                            size="small"
-                            checked={tempFilterValues.includes(option)}
-                            onChange={() => handleTempFilterChange(option)}
-                        />
-                    </ListItemIcon>
-                    <ListItemText primary={<Typography variant="body2">{option || 'N/A'}</Typography>} />
-                </ListItem>
-            ))}
-        </List>
-        <Divider />
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', p: 1 }}>
-            <Button onClick={handleClearColumnFilter} size="small" disabled={!filters[filterMenu.columnId]?.length && tempFilterValues.length === 0}>Clear</Button>
-            <Button onClick={handleApplyFilters} variant="contained" size="small">Apply</Button>
-        </Box>
-      </Menu>
 
-      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} fullWidth maxWidth="md">
-        <DialogTitle>{isEditMode ? 'Update Inventory Item' : 'Add New Item'}</DialogTitle>
-        <DialogContent sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: 2, pt: '10px !important' }}>
-          {allFormFields.map(field => {
+      {filterMenu.anchorEl ? (
+        <>
+          <div className="fixed inset-0 z-[1200]" onClick={handleCloseFilterMenu} aria-hidden />
+          <div
+            className="filter-menu-paper fixed z-[1210] max-h-80 min-w-[240px] overflow-auto rounded-lg border border-gray-200 bg-white shadow-lg"
+            style={{
+              top: filterMenu.anchorEl.getBoundingClientRect().bottom + 4,
+              left: Math.min(filterMenu.anchorEl.getBoundingClientRect().left, window.innerWidth - 260),
+            }}
+          >
+            <div className="filter-menu-search-box p-2">
+              <div className="relative">
+                <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" aria-hidden />
+                <input
+                  className="w-full rounded border border-gray-300 py-1.5 pl-8 pr-2 text-sm"
+                  placeholder="Search..."
+                  value={filterSearchTerm}
+                  onChange={(e) => setFilterSearchTerm(e.target.value)}
+                />
+              </div>
+            </div>
+            <hr />
+            <ul className="filter-menu-list p-2">
+              <li className="filter-menu-list-item-dense mb-1 flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  ref={(el) => {
+                    if (el) el.indeterminate = isAnyVisibleSelected && !areAllVisibleSelected;
+                  }}
+                  checked={areAllVisibleSelected}
+                  onChange={handleSelectAllVisible}
+                />
+                <span className="text-sm">Select All (Visible)</span>
+              </li>
+              {displayedFilterOptions.map((option) => (
+                <li key={option} className="filter-menu-list-item flex items-center gap-2 py-0.5">
+                  <input
+                    type="checkbox"
+                    checked={tempFilterValues.includes(option)}
+                    onChange={() => handleTempFilterChange(option)}
+                  />
+                  <span className="text-sm">{option || 'N/A'}</span>
+                </li>
+              ))}
+            </ul>
+            <hr />
+            <div className="filter-menu-actions flex justify-end gap-2 p-2">
+              <button type="button" onClick={handleClearColumnFilter} disabled={!filters[filterMenu.columnId]?.length && tempFilterValues.length === 0} className="rounded border border-gray-300 px-3 py-1 text-sm disabled:opacity-50">Clear</button>
+              <button type="button" onClick={handleApplyFilters} className="rounded bg-[#D32F2F] px-3 py-1 text-sm text-white hover:bg-[#B71C1C]">Apply</button>
+            </div>
+          </div>
+        </>
+      ) : null}
+
+      <Modal
+        open={dialogOpen}
+        onClose={() => setDialogOpen(false)}
+        wide
+        title={isEditMode ? 'Update Inventory Item' : 'Add New Item'}
+        footer={
+          <>
+            <button type="button" onClick={() => setDialogOpen(false)} className="rounded border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">Cancel</button>
+            <button type="button" onClick={handleSaveItem} className="rounded bg-[#D32F2F] px-4 py-2 text-sm font-medium text-white hover:bg-[#B71C1C]">{isEditMode ? 'Save Changes' : 'Add Item'}</button>
+          </>
+        }
+      >
+        <div className="dialog-content-grid grid gap-4 sm:grid-cols-2">
+          {allFormFields.map((field) => {
             const isCpuField = field.group === 'cpu' && !['CPU', 'Laptop'].includes(currentItemData.componentType);
             if (isCpuField) return null;
             const isAssignedToDisabled = field.id === 'assignedTo' && currentItemData.status !== 'Assigned';
             if (field.type === 'select_component') {
-              return <FormControl key={field.id} fullWidth required={field.required}><InputLabel>{field.label}</InputLabel><Select name={field.id} value={currentItemData[field.id] || ''} label={field.label} onChange={handleFormChange}><MenuItem value="" disabled><em>Select a type...</em></MenuItem>{componentTypes.map(type => <MenuItem key={type._id} value={type.name}>{type.name}</MenuItem>)}</Select></FormControl>;
+              return (
+                <label key={field.id} className="block text-sm font-medium text-gray-700 sm:col-span-2">
+                  {field.label} *
+                  <select name={field.id} required className={fieldClass} value={currentItemData[field.id] || ''} onChange={handleFormChange}>
+                    <option value="" disabled>Select a type...</option>
+                    {componentTypes.map((type) => <option key={type._id} value={type.name}>{type.name}</option>)}
+                  </select>
+                </label>
+              );
             }
             if (field.type === 'select') {
-              return <FormControl key={field.id} fullWidth><InputLabel>{field.label}</InputLabel><Select name={field.id} value={currentItemData[field.id] || ''} label={field.label} onChange={handleFormChange}>{field.options.map(opt => <MenuItem key={opt} value={opt}>{opt}</MenuItem>)}</Select></FormControl>
+              return (
+                <label key={field.id} className="block text-sm font-medium text-gray-700">
+                  {field.label}
+                  <select name={field.id} className={fieldClass} value={currentItemData[field.id] || ''} onChange={handleFormChange}>
+                    {field.options.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
+                  </select>
+                </label>
+              );
             }
             if (field.type === 'select_user') {
-              return <FormControl key={field.id} fullWidth disabled={isAssignedToDisabled}><InputLabel>{field.label}</InputLabel><Select name={field.id} value={currentItemData[field.id] || ''} label={field.label} onChange={handleFormChange}><MenuItem value=""><em>None</em></MenuItem>{users.map(u => <MenuItem key={u._id} value={u._id}>{u.name}</MenuItem>)}</Select></FormControl>
+              return (
+                <label key={field.id} className="block text-sm font-medium text-gray-700">
+                  {field.label}
+                  <select name={field.id} disabled={isAssignedToDisabled} className={fieldClass} value={currentItemData[field.id] || ''} onChange={handleFormChange}>
+                    <option value="">None</option>
+                    {users.map((u) => <option key={u._id} value={u.name}>{u.name}</option>)}
+                  </select>
+                </label>
+              );
             }
             if (field.type === 'checkbox') {
-              return <FormControlLabel control={<Checkbox name={field.id} checked={!!currentItemData[field.id]} onChange={handleFormChange} />} label={field.label} sx={{ gridColumn: '1 / -1' }} />
+              return (
+                <label key={field.id} className="dialog-checkbox flex items-center gap-2 text-sm">
+                  <input type="checkbox" name={field.id} checked={!!currentItemData[field.id]} onChange={handleFormChange} />
+                  {field.label}
+                </label>
+              );
             }
-            return <TextField key={field.id} name={field.id} label={field.label} type={field.type || 'text'} value={currentItemData[field.id] || ''} onChange={handleFormChange} required={field.required} InputLabelProps={field.type === 'date' ? { shrink: true } : {}} />
+            return (
+              <label key={field.id} className="block text-sm font-medium text-gray-700">
+                {field.label}{field.required ? ' *' : ''}
+                <input name={field.id} type={field.type || 'text'} required={field.required} className={fieldClass} value={currentItemData[field.id] || ''} onChange={handleFormChange} />
+              </label>
+            );
           })}
-        </DialogContent>
-        <DialogActions sx={{ p: '16px 24px' }}><Button onClick={() => setDialogOpen(false)}>Cancel</Button><Button onClick={handleSaveItem} variant="contained">{isEditMode ? 'Save Changes' : 'Add Item'}</Button></DialogActions>
-      </Dialog>
-      
-      <Dialog open={deleteConfirmOpen} onClose={() => setDeleteConfirmOpen(false)}>
-        <DialogTitle>Confirm Deletion</DialogTitle>
-        <DialogContent><p>Delete "{itemToDelete?.componentType} - {itemToDelete?.serialNumber}"?</p></DialogContent>
-        <DialogActions><Button onClick={() => setDeleteConfirmOpen(false)}>Cancel</Button><Button onClick={handleDeleteItem} color="error" variant="contained">Delete</Button></DialogActions>
-      </Dialog>
-      
-      <Dialog open={bulkUpdateDialogOpen} onClose={() => setBulkUpdateDialogOpen(false)} fullWidth maxWidth="sm">
-        <DialogTitle>Bulk Update Items</DialogTitle>
-        <DialogContent>
-            <Typography variant="body1" gutterBottom>Update a field for all <strong>{selectedItems.length}</strong> selected items.</Typography>
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 2 }}>
-                <FormControl fullWidth><InputLabel>Field to Update</InputLabel>
-                    <Select value={bulkUpdateData.field} label="Field to Update" onChange={handleBulkUpdateFieldChange}>
-                        <MenuItem value="" disabled><em>Select a field...</em></MenuItem>
-                        {bulkUpdateableFields.map(field => (<MenuItem key={field.id} value={field.id}>{field.label}</MenuItem>))}
-                    </Select>
-                </FormControl>
-                {bulkUpdateData.field && (() => {
-                    const fieldConfig = bulkUpdateableFields.find(f => f.id === bulkUpdateData.field);
-                    switch(fieldConfig.type) {
-                        case 'select': return (<FormControl fullWidth><InputLabel>New Value</InputLabel><Select value={bulkUpdateData.value} label="New Value" onChange={handleBulkUpdateValueChange}>{fieldConfig.options.map(opt => <MenuItem key={opt} value={opt}>{opt}</MenuItem>)}</Select></FormControl>);
-                        case 'date': return <TextField label="New Value" type="date" value={bulkUpdateData.value} onChange={handleBulkUpdateValueChange} fullWidth InputLabelProps={{ shrink: true }} />;
-                        case 'boolean': return <FormControlLabel control={<Checkbox checked={!!bulkUpdateData.value} onChange={handleBulkUpdateValueChange} />} label={fieldConfig.label} />;
-                        default: return <TextField label="New Value" type={fieldConfig.type || 'text'} value={bulkUpdateData.value} onChange={handleBulkUpdateValueChange} fullWidth />;
-                    }
-                })()}
-            </Box>
-        </DialogContent>
-        <DialogActions>
-            <Button onClick={() => setBulkUpdateDialogOpen(false)}>Cancel</Button>
-            <Button onClick={handleExecuteBulkUpdate} variant="contained" disabled={!bulkUpdateData.field}>Apply Changes</Button>
-        </DialogActions>
-      </Dialog>
+        </div>
+      </Modal>
 
-      <Dialog open={bulkDeleteConfirmOpen} onClose={() => setBulkDeleteConfirmOpen(false)}>
-        <DialogTitle>Confirm Bulk Deletion</DialogTitle>
-        <DialogContent><p>Are you sure you want to delete the <strong>{selectedItems.length}</strong> selected items? This action cannot be undone.</p></DialogContent>
-        <DialogActions>
-          <Button onClick={() => setBulkDeleteConfirmOpen(false)}>Cancel</Button>
-          <Button onClick={handleExecuteBulkDelete} color="error" variant="contained">Delete All</Button>
-        </DialogActions>
-      </Dialog>
+      <Modal
+        open={deleteConfirmOpen}
+        onClose={() => setDeleteConfirmOpen(false)}
+        title="Confirm Deletion"
+        footer={
+          <>
+            <button type="button" onClick={() => setDeleteConfirmOpen(false)} className="rounded border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">Cancel</button>
+            <button type="button" onClick={handleDeleteItem} className="rounded bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700">Delete</button>
+          </>
+        }
+      >
+        <p className="text-sm">Delete &quot;{itemToDelete?.componentType} - {itemToDelete?.serialNumber}&quot;?</p>
+      </Modal>
 
-      <Snackbar open={snackbar.open} autoHideDuration={4000} onClose={() => setSnackbar({ ...snackbar, open: false })}><Alert onClose={() => setSnackbar({ ...snackbar, open: false })} severity={snackbar.severity}>{snackbar.message}</Alert></Snackbar>
+      <Modal
+        open={bulkUpdateDialogOpen}
+        onClose={() => setBulkUpdateDialogOpen(false)}
+        title="Bulk Update Items"
+        footer={
+          <>
+            <button type="button" onClick={() => setBulkUpdateDialogOpen(false)} className="rounded border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">Cancel</button>
+            <button type="button" onClick={handleExecuteBulkUpdate} disabled={!bulkUpdateData.field} className="rounded bg-[#D32F2F] px-4 py-2 text-sm font-medium text-white hover:bg-[#B71C1C] disabled:opacity-50">Apply Changes</button>
+          </>
+        }
+      >
+        <p className="mb-4 text-sm">Update a field for all <strong>{selectedItems.length}</strong> selected items.</p>
+        <div className="bulk-update-dialog-content space-y-3">
+          <label className="block text-sm font-medium text-gray-700">
+            Field to Update
+            <select className={fieldClass} value={bulkUpdateData.field} onChange={handleBulkUpdateFieldChange}>
+              <option value="" disabled>Select a field...</option>
+              {bulkUpdateableFields.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+            </select>
+          </label>
+          {bulkUpdateData.field && (() => {
+            const fieldConfig = bulkUpdateableFields.find((f) => f.id === bulkUpdateData.field);
+            if (fieldConfig.type === 'select') {
+              return (
+                <label className="block text-sm font-medium text-gray-700">
+                  New Value
+                  <select className={fieldClass} value={bulkUpdateData.value} onChange={handleBulkUpdateValueChange}>
+                    {fieldConfig.options.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
+                  </select>
+                </label>
+              );
+            }
+            if (fieldConfig.type === 'date') {
+              return (
+                <label className="block text-sm font-medium text-gray-700">
+                  New Value
+                  <input type="date" className={fieldClass} value={bulkUpdateData.value} onChange={handleBulkUpdateValueChange} />
+                </label>
+              );
+            }
+            if (fieldConfig.type === 'boolean') {
+              return (
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={!!bulkUpdateData.value} onChange={handleBulkUpdateValueChange} />
+                  {fieldConfig.label}
+                </label>
+              );
+            }
+            return (
+              <label className="block text-sm font-medium text-gray-700">
+                New Value
+                <input type={fieldConfig.type || 'text'} className={fieldClass} value={bulkUpdateData.value} onChange={handleBulkUpdateValueChange} />
+              </label>
+            );
+          })()}
+        </div>
+      </Modal>
+
+      <Modal
+        open={bulkDeleteConfirmOpen}
+        onClose={() => setBulkDeleteConfirmOpen(false)}
+        title="Confirm Bulk Deletion"
+        footer={
+          <>
+            <button type="button" onClick={() => setBulkDeleteConfirmOpen(false)} className="rounded border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">Cancel</button>
+            <button type="button" onClick={handleExecuteBulkDelete} className="rounded bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700">Delete All</button>
+          </>
+        }
+      >
+        <p className="text-sm">Are you sure you want to delete the <strong>{selectedItems.length}</strong> selected items? This action cannot be undone.</p>
+      </Modal>
+
+      <Toast
+        open={snackbar.open}
+        message={snackbar.message}
+        severity={snackbar.severity}
+        onClose={() => setSnackbar({ ...snackbar, open: false })}
+      />
     </div>
   );
 }

@@ -2,13 +2,27 @@ const mongoose = require('mongoose');
 
 const UserSchema = new mongoose.Schema({
   name: { type: String, required: true },
-  email: { type: String, required: true, unique: true },
+  email: {
+    type: String,
+    required: false,
+    unique: true,
+    sparse: true,
+    trim: true,
+    default: undefined,
+  },
   password: { type: String },
-  employeeId: { type: String, required: true, unique: true }, // ✅ FIXED: use employeeId
+  employeeId: {
+    type: String,
+    required: false,
+    unique: true,
+    sparse: true,
+    trim: true,
+    default: undefined,
+  },
   seatNumber: { type: String },
   role: {
     type: String,
-    enum: ['admin', 'user', 'intern', 'employee'],
+    enum: ['admin', 'user', 'intern', 'employee', 'technician'],
     default: 'user'
   },
   domain: {

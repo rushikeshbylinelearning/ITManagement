@@ -133,14 +133,14 @@
   font-size: var(--font-size-lg);
   color: var(--neutral-600);
   font-weight: var(--font-weight-medium);
-  margin-bottom: var(--spacing-6);
+  margin-bottom: var(--spacing-4);
 }
 
 /* ===== FORM STYLES ===== */
 .register-form {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-6);
+  gap: var(--spacing-4);
 }
 
 .register-form-group {
@@ -248,7 +248,7 @@
 .register-social-section {
   display: flex;
   gap: var(--spacing-4);
-  margin-bottom: var(--spacing-6);
+  margin-bottom: var(--spacing-4);
 }
 
 .register-social-btn {
@@ -286,7 +286,7 @@
 .register-footer-links {
   display: flex;
   justify-content: center;
-  gap: var(--spacing-6);
+  gap: var(--spacing-4);
   margin-bottom: var(--spacing-4);
 }
 
@@ -422,7 +422,7 @@
   }
   
   .register-card {
-    padding: var(--spacing-6);
+    padding: var(--spacing-4);
   }
   
   .register-title {

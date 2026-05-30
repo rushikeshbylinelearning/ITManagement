@@ -1,34 +1,41 @@
+// routes/inquiries.js
+
 const express = require('express');
 const router = express.Router();
 const Inquiry = require('../models/Inquiry');
 const User = require('../models/User');
-const auth = require('../middleware/auth');
+const { protect, authorize } = require('../middleware/auth');
 
-// Create a new inquiry (user)
-router.post('/', auth, async (req, res) => {
+// ✅ SECURED: Apply protection to all inquiry routes.
+router.use(protect);
+
+// @route   POST /api/inquiries
+// @desc    Create a new inquiry
+// @access  Private (Any authenticated user)
+router.post('/', async (req, res) => {
   try {
     const { type, description, urgency } = req.body;
     if (!type || !description || !urgency) {
       return res.status(400).json({ message: 'All required fields must be filled.' });
     }
     const inquiry = new Inquiry({
-      user: req.user._id,
+      user: req.user.id, // Use ID from protect middleware
       type,
       description,
       urgency,
     });
     await inquiry.save();
-    // Notify admin (placeholder)
-    console.log(`Admin Notification: New inquiry from user ${req.user.name || req.user._id}`);
+    console.log(`Admin Notification: New inquiry from user ${req.user.name}`);
     res.status(201).json(inquiry);
   } catch (err) {
     res.status(400).json({ message: err.message });
   }
 });
 
-// Get all inquiries (admin only)
-router.get('/', auth, async (req, res) => {
-  if (req.user.role !== 'admin') return res.status(403).json({ message: 'Forbidden' });
+// @route   GET /api/inquiries
+// @desc    Get all inquiries
+// @access  Private (Admin only)
+router.get('/', authorize('admin'), async (req, res) => {
   try {
     const inquiries = await Inquiry.find().populate('user', 'name email');
     res.json(inquiries);
@@ -37,9 +44,12 @@ router.get('/', auth, async (req, res) => {
   }
 });
 
-// Get inquiries for a specific user (user)
-router.get('/user/:userId', auth, async (req, res) => {
-  if (req.user._id.toString() !== req.params.userId && req.user.role !== 'admin') {
+// @route   GET /api/inquiries/user/:userId
+// @desc    Get inquiries for a specific user
+// @access  Private (Owner or Admin)
+router.get('/user/:userId', async (req, res) => {
+  // ✅ The internal authorization logic here is still valid and works well with 'protect'.
+  if (req.user.id.toString() !== req.params.userId && req.user.role !== 'admin') {
     return res.status(403).json({ message: 'Forbidden' });
   }
   try {
@@ -50,9 +60,10 @@ router.get('/user/:userId', auth, async (req, res) => {
   }
 });
 
-// Update inquiry status (admin only)
-router.patch('/:id', auth, async (req, res) => {
-  if (req.user.role !== 'admin') return res.status(403).json({ message: 'Forbidden' });
+// @route   PATCH /api/inquiries/:id
+// @desc    Update inquiry status
+// @access  Private (Admin only)
+router.patch('/:id', authorize('admin'), async (req, res) => {
   try {
     const inquiry = await Inquiry.findById(req.params.id);
     if (!inquiry) return res.status(404).json({ message: 'Inquiry not found' });
@@ -64,9 +75,10 @@ router.patch('/:id', auth, async (req, res) => {
   }
 });
 
-// Delete inquiry (admin only)
-router.delete('/:id', auth, async (req, res) => {
-  if (req.user.role !== 'admin') return res.status(403).json({ message: 'Forbidden' });
+// @route   DELETE /api/inquiries/:id
+// @desc    Delete an inquiry
+// @access  Private (Admin only)
+router.delete('/:id', authorize('admin'), async (req, res) => {
   try {
     const inquiry = await Inquiry.findById(req.params.id);
     if (!inquiry) return res.status(404).json({ message: 'Inquiry not found' });
@@ -77,4 +89,4 @@ router.delete('/:id', auth, async (req, res) => {
   }
 });
 
-module.exports = router; 
+module.exports = router;

@@ -6,10 +6,13 @@
 <IfModule mod_rewrite.c>
   RewriteEngine On
  
-  # Exclude API and uploads from rewrite
-  RewriteCond %{REQUEST_URI} ^/api/ [OR]
-  RewriteCond %{REQUEST_URI} ^/uploads/
-  RewriteRule ^ - [L]
+  # ============================================================
+  # Reverse proxy to Node backend (PM2) on port 5001
+  # Requires: mod_proxy, mod_proxy_http, mod_proxy_wstunnel
+  # ============================================================
+  RewriteRule ^api/(.*)$ http://127.0.0.1:5001/api/$1 [P,L,QSA,NE]
+  RewriteRule ^uploads/(.*)$ http://127.0.0.1:5001/uploads/$1 [P,L,QSA,NE]
+  RewriteRule ^socket\.io/(.*)$ ws://127.0.0.1:5001/socket.io/$1 [P,L,QSA,NE]
  
   # Don’t rewrite requests for actual files or directories
   RewriteCond %{REQUEST_FILENAME} -f [OR]

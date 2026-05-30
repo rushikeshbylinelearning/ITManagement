@@ -1,42 +1,42 @@
-/* TicketListPage.css - Adapted from UserListPage.css for a unified design */
+/* TicketListPage.css - Themed for IT Management Portal */
+
+/* ===== THEME VARIABLES ===== */
+:root {
+  --theme-primary: #D32F2F;
+  --theme-primary-dark: #B71C1C;
+  --theme-bg-main: #f4f6f8;
+  --theme-text-dark: #2c3e50;
+  --theme-bg-card: #ffffff;
+  --theme-primary-light-bg: rgba(211, 47, 47, 0.08);
+}
 
 /* ===== MAIN CONTAINER ===== */
 .ticket-page-container {
   min-height: auto;
+  width: 100%;
   display: flex;
-  width: 100rem;
   flex-direction: column;
-  align-items: center;
-  justify-content: flex-start;
-  background: linear-gradient(135deg, var(--neutral-50) 0%, var(--primary-50) 50%, var(--secondary-50) 100%);
-  position: relative;
-  overflow-y: hidden;
-}
-
-@keyframes backgroundFloat {
-  0% { transform: scale(1) rotate(0deg); }
-  100% { transform: scale(1.05) rotate(1deg); }
+  background-color: var(--theme-bg-main);
 }
 
 /* ===== CONTENT WRAPPER ===== */
 .ticket-content-wrapper {
-  width: 99%;
-  background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(20px);
-  border-radius: var(--radius-3xl);
-  box-shadow: var(--shadow-2xl);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  width: 100%;
+  max-width: 1400px;
+  margin: 0 auto;
+  background: var(--theme-bg-card);
+  border-radius: var(--radius-2xl);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+  border: 1px solid #e0e0e0;
   overflow: hidden;
-  position: relative;
-  z-index: 1;
-  animation: fadeInScale 0.8s cubic-bezier(0.4, 0, 0.2, 1);
   display: flex;
   flex-direction: column;
+  animation: fadeInScale 0.5s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 @keyframes fadeInScale {
-  from { opacity: 0; transform: scale(0.95) translateY(20px); }
-  to { opacity: 1; transform: scale(1) translateY(0); }
+  from { opacity: 0; transform: scale(0.98); }
+  to { opacity: 1; transform: scale(1); }
 }
 
 /* ===== PAGE HEADER ===== */
@@ -46,29 +46,55 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--spacing-4);
-  padding: var(--spacing-5) var(--spacing-6);
-  background: var(--gradient-neutral);
-  border-bottom: 1px solid var(--neutral-200);
+  padding: var(--spacing-3) var(--spacing-4);
+  background: var(--theme-text-dark);
+  border-bottom: 1px solid #1a2531;
 }
 
 .ticket-list-title {
-  font-size: var(--font-size-2xl);
+  font-size: var(--font-size-xl);
   font-weight: var(--font-weight-bold);
   color: white;
   margin: 0;
-  text-shadow: 0 1px 3px rgba(0,0,0,0.2);
+  text-shadow: 0 1px 2px rgba(0,0,0,0.2);
 }
 
-.new-ticket-btn {
-  padding: var(--spacing-3) var(--spacing-6);
-  background: var(--gradient-primary);
-  color: white; border: none; border-radius: var(--radius-xl);
-  font-weight: var(--font-weight-semibold); font-size: var(--font-size-base);
-  transition: all var(--transition-base); display: flex; align-items: center;
-  gap: var(--spacing-2); box-shadow: var(--shadow-md); cursor: pointer;
+.header-actions {
+  display: flex;
+  gap: var(--spacing-4);
+  flex-wrap: wrap;
 }
-.new-ticket-btn:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); filter: brightness(1.1); }
-.new-ticket-btn svg { margin-right: var(--spacing-1); }
+
+.new-ticket-btn, .delete-selected-btn {
+  padding: var(--spacing-2) var(--spacing-4);
+  background: transparent;
+  color: white;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: var(--radius-lg);
+  font-weight: var(--font-weight-semibold);
+  font-size: var(--font-size-base);
+  transition: all var(--transition-base);
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  cursor: pointer;
+  box-shadow: none;
+}
+.new-ticket-btn:hover, .delete-selected-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: white;
+  transform: translateY(-1px);
+}
+.delete-selected-btn {
+  border-color: rgba(255, 128, 128, 0.7);
+  color: #ffcbcb;
+}
+.delete-selected-btn:hover {
+  background: var(--theme-primary);
+  border-color: var(--theme-primary-dark);
+  color: white;
+}
+.new-ticket-btn svg, .delete-selected-btn svg { margin-right: var(--spacing-1); }
 
 
 /* ===== FILTERS CONTAINER ===== */
@@ -76,11 +102,11 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: var(--spacing-4);
-  padding: var(--spacing-5) var(--spacing-6);
-  background: var(--neutral-50);
-  border-bottom: 1px solid var(--neutral-200);
+  padding: var(--spacing-3) var(--spacing-4);
+  background: #fafafa;
+  border-bottom: 1px solid #e0e0e0;
 }
 
 .filter-input-group {
@@ -88,39 +114,38 @@
   display: flex;
   align-items: center;
   flex-grow: 1;
+  min-width: 250px;
 }
-
 .filter-input-group .filter-icon {
-  position: absolute;
-  left: 12px;
-  color: var(--neutral-400);
-  pointer-events: none;
-  z-index: 1; /* Ensure icon is on top */
+  position: absolute; left: 12px; color: var(--neutral-400);
 }
-
-.filter-input {
+.filter-input, .filter-select {
   padding: var(--spacing-2) var(--spacing-3);
   font-size: var(--font-size-sm);
   border: 1px solid var(--neutral-300);
   border-radius: var(--radius-lg);
   background: white;
   transition: all var(--transition-base);
-  width: 100%;
-  min-width: 250px;
+  flex-grow: 1;
 }
-.filter-input:focus {
+.filter-input:focus, .filter-select:focus {
   outline: none;
-  border-color: var(--primary-500);
-  box-shadow: 0 0 0 3px rgba(var(--primary-500-rgb), 0.2);
+  border-color: var(--theme-primary);
+  box-shadow: 0 0 0 3px rgba(211, 47, 47, 0.15);
 }
 .filter-input.has-icon {
   padding-left: 36px;
 }
+.filter-select {
+  flex-grow: 0;
+  min-width: 180px;
+}
+
 
 /* ===== TABLE CONTAINER & STYLES ===== */
 .ticket-table-container {
   overflow-x: auto;
-  padding: var(--spacing-2) var(--spacing-6) var(--spacing-6);
+  padding: var(--spacing-2) var(--spacing-4) var(--spacing-4);
 }
 
 .ticket-list-table {
@@ -130,69 +155,81 @@
 }
 
 .ticket-list-table thead th {
-  padding: var(--spacing-4) var(--spacing-4);
+  padding: var(--spacing-2) var(--spacing-3);
   text-align: left;
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
   color: var(--neutral-600);
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  background-color: var(--neutral-100);
-  border-bottom: 2px solid var(--neutral-200);
+  background-color: #f8f9fa;
+  border-bottom: 2px solid #e0e0e0;
 }
 
 .ticket-list-table tbody tr {
   transition: background-color var(--transition-base);
-  border-bottom: 1px solid var(--neutral-200);
+  border-bottom: 1px solid #f0f0f0;
 }
 .ticket-list-table tbody tr:last-child {
   border-bottom: none;
 }
 .ticket-list-table tbody tr:hover {
-  background-color: var(--primary-50);
+  background-color: var(--theme-primary-light-bg);
 }
-.ticket-list-table tbody tr.selected-row {
-  background-color: var(--primary-100) !important;
-  box-shadow: inset 3px 0 0 0 var(--primary-500);
+.ticket-list-table tbody tr.row-selected {
+  background-color: rgba(211, 47, 47, 0.15) !important;
+  box-shadow: inset 3px 0 0 0 var(--theme-primary);
 }
-.ticket-list-table tbody tr.selected-row:hover {
-  background-color: var(--primary-200) !important;
+.ticket-list-table tbody tr.row-selected:hover {
+  background-color: rgba(211, 47, 47, 0.2) !important;
 }
 
 .ticket-list-table tbody td {
-  padding: var(--spacing-4) var(--spacing-4);
+  padding: var(--spacing-2) var(--spacing-3);
   font-size: var(--font-size-sm);
   color: var(--neutral-800);
   vertical-align: middle;
 }
-
-/* ===== STATUS CHIPS (for Tickets) ===== */
-.status-chip {
-  display: inline-block;
-  padding: 4px 12px;
-  border-radius: var(--radius-full);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-bold);
-  text-transform: capitalize;
-  line-height: 1.5;
+.ticket-list-table tbody.is-filtering {
+  opacity: 0.5;
+  transition: opacity 0.3s ease-in-out;
 }
 
+/* ===== STATUS & PRIORITY CHIPS ===== */
+.status-chip {
+  display: inline-block; padding: 4px 12px; border-radius: var(--radius-full);
+  font-size: var(--font-size-xs); font-weight: var(--font-weight-bold);
+  text-transform: capitalize; line-height: 1.5;
+}
 .status-chip.status-open { background-color: var(--error-100); color: var(--error-700); }
-.status-chip.status-closed { background-color: var(--success-100); color: var(--success-700); }
+.status-chip.status-closed, .status-chip.status-resolved { background-color: var(--success-100); color: var(--success-700); }
 .status-chip.status-in-progress { background-color: var(--warning-100); color: var(--warning-700); }
-.status-chip.status-pending { background-color: var(--neutral-200); color: var(--neutral-700); }
-
+.status-chip.priority-high { background-color: var(--error-100); color: var(--error-700); }
+.status-chip.priority-medium { background-color: var(--warning-100); color: var(--warning-700); }
+.status-chip.priority-low { background-color: var(--neutral-200); color: var(--neutral-700); }
 
 /* ===== ACTION BUTTONS ===== */
-.actions-cell { display: flex; justify-content: flex-end; gap: var(--spacing-2); }
+.actions-cell { display: flex; justify-content: flex-start; gap: var(--spacing-2); }
 .action-btn {
   background: var(--neutral-100); border: 1px solid var(--neutral-200);
   border-radius: var(--radius-md); cursor: pointer; padding: var(--spacing-2);
   transition: all var(--transition-base); color: var(--neutral-600);
   display: flex; align-items: center; justify-content: center;
 }
-.action-btn:hover { background: var(--primary-100); color: var(--primary-700); border-color: var(--primary-200); transform: scale(1.05); }
+.action-btn:hover { transform: scale(1.1); }
+.action-btn.edit:hover, .action-btn:hover { background: var(--warning-100); color: var(--warning-700); border-color: var(--warning-200); }
 .action-btn.delete:hover { background: var(--error-100); color: var(--error-600); border-color: var(--error-200); }
+
+/* ===== LOADING SPINNER ===== */
+.ticket-page-spinner {
+  width: 24px; height: 24px;
+  border: 3px solid rgba(0,0,0,0.1);
+  border-top-color: var(--theme-primary);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+.ticket-page-feedback-wrapper .ticket-page-spinner { width: 50px; height: 50px; border-width: 4px;}
+.filtering-spinner { margin-left: auto; }
 
 /* ===== LOADING & EMPTY STATES ===== */
 .ticket-page-feedback-wrapper {
@@ -201,31 +238,22 @@
 }
 .ticket-page-loading {
   display: flex; flex-direction: column; align-items: center;
-  justify-content: center; gap: var(--spacing-6);
-}
-.ticket-page-spinner {
-  width: 50px; height: 50px;
-  border: 4px solid var(--neutral-200);
-  border-top: 4px solid var(--primary-600);
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
+  justify-content: center; gap: var(--spacing-4);
 }
 .ticket-page-loading-text {
   color: var(--neutral-600); font-size: var(--font-size-lg);
   font-weight: var(--font-weight-medium);
 }
-
-@keyframes spin {
-  0% { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
-}
+@keyframes spin { to { transform: rotate(360deg); } }
 
 /* ===== RESPONSIVE DESIGN ===== */
-@media (max-width: 992px) {
-  .ticket-page-container { padding: var(--spacing-4); }
-  .ticket-filters-container { flex-direction: column; align-items: stretch; }
+@media (max-width: 1440px) {
+  .ticket-content-wrapper { max-width: 95%; }
 }
-
+@media (max-width: 992px) {
+  .ticket-filters-container { flex-direction: column; align-items: stretch; }
+  .filter-input, .filter-select { width: 100%; }
+}
 @media (max-width: 768px) {
   .ticket-list-header { flex-direction: column; align-items: flex-start; }
   .ticket-list-table { font-size: var(--font-size-sm); }
@@ -236,6 +264,11 @@
   .ticket-list-table tr {
     margin-bottom: var(--spacing-4); border-radius: var(--radius-lg);
     border: 1px solid var(--neutral-200); overflow: hidden; background-color: white;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.04);
+  }
+  .ticket-list-table tr.row-selected {
+     background-color: rgba(211, 47, 47, 0.05) !important;
+     box-shadow: inset 3px 0 0 0 var(--theme-primary), 0 2px 4px rgba(0,0,0,0.04);
   }
   .ticket-list-table td {
     text-align: right; position: relative;

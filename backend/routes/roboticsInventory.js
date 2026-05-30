@@ -3,15 +3,19 @@
 const express = require('express');
 const router = express.Router();
 const multer = require('multer');
-// This should be the only require for xlsx
 const xlsx = require('xlsx'); 
 const RoboticsInventory = require('../models/RoboticsInventory');
+const { protect, authorize } = require('../middleware/auth');
+
+// ✅ SECURED: All robotics inventory routes are now protected and restricted
+// to admins and technicians.
+router.use(protect, authorize('admin', 'technician'));
 
 const upload = multer({ storage: multer.memoryStorage() });
 
 // @route   POST /api/robotics-inventory/import
 // @desc    Import robotics inventory from an Excel file
-// @access  Private
+// @access  Private (Admin/Technician)
 router.post('/import', upload.single('file'), async (req, res) => {
   if (!req.file) {
     return res.status(400).json({ msg: 'No file uploaded.' });
@@ -27,25 +31,17 @@ router.post('/import', upload.single('file'), async (req, res) => {
       return res.status(400).json({ msg: 'The Excel sheet is empty or has an invalid format.' });
     }
 
-    // ✅ FINAL & CORRECT LOGIC: Prepare operations for MongoDB's bulkWrite
     const bulkOps = jsonData.map(row => {
-      // Trim keys to handle potential whitespace in Excel headers (e.g., "SKU ")
       const trimmedRow = {};
       for (const key in row) {
         if (Object.prototype.hasOwnProperty.call(row, key)) {
           trimmedRow[key.trim()] = row[key];
         }
       }
-
       const partName = trimmedRow['Component Name'];
-      if (!partName) {
-        return null; // Skip any blank rows in the Excel sheet
-      }
-
+      if (!partName) return null;
       const quantityString = String(trimmedRow['Quantity'] || '0');
       const parsedQuantity = parseInt(quantityString.replace(/[^0-9]/g, ''), 10);
-      
-      // This is the complete data payload for the item
       const updateData = {
         partName: partName,
         partType: trimmedRow['Type'] || 'Misc',
@@ -55,40 +51,24 @@ router.post('/import', upload.single('file'), async (req, res) => {
         location: trimmedRow['Location'] || '',
         supplier: trimmedRow['Supplier'] || '',
       };
-
-      // The filter determines which document to find and update/create.
-      // We prioritize SKU as the unique key.
       let filter;
       const sku = trimmedRow['SKU'] || trimmedRow['sku'];
-      
       if (sku) {
-        // If an SKU is present, it's the unique identifier.
         filter = { sku: sku };
-        updateData.sku = sku; // Ensure the SKU is part of the data being set
+        updateData.sku = sku;
       } else {
-        // If no SKU is provided, we fall back to using the part name as the identifier.
-        // NOTE: This assumes part names are unique if SKUs are not used.
         filter = { partName: partName };
       }
-
-      // Return the operation object for bulkWrite
       return {
-        updateOne: {
-          filter: filter,
-          update: { $set: updateData },
-          upsert: true // This is the key: inserts if not found, updates if found.
-        }
+        updateOne: { filter: filter, update: { $set: updateData }, upsert: true }
       };
-    }).filter(Boolean); // Filter out any nulls from blank rows
+    }).filter(Boolean);
 
     if (bulkOps.length === 0) {
       return res.status(400).json({ msg: 'No valid data found in the Excel sheet. Check column headers.' });
     }
 
-    // Execute all operations efficiently in a single command.
     const result = await RoboticsInventory.bulkWrite(bulkOps);
-
-    // Provide a perfectly accurate success message from the database response.
     const createdCount = result.nUpserted;
     const updatedCount = result.nModified;
     
@@ -107,9 +87,7 @@ router.post('/import', upload.single('file'), async (req, res) => {
   }
 });
 
-
-// --- ALL OTHER ROUTES (UNCHANGED BUT INCLUDED FOR COMPLETENESS) ---
-
+// GET all items
 router.get('/', async (req, res) => {
   try {
     const items = await RoboticsInventory.find().sort({ updatedAt: -1 });
@@ -120,6 +98,7 @@ router.get('/', async (req, res) => {
   }
 });
 
+// POST a new item
 router.post('/', async (req, res) => {
   try {
     const newItem = new RoboticsInventory(req.body);
@@ -131,6 +110,7 @@ router.post('/', async (req, res) => {
   }
 });
 
+// PUT (update) an item
 router.put('/:id', async (req, res) => {
   try {
     const updatedItem = await RoboticsInventory.findByIdAndUpdate(
@@ -146,6 +126,7 @@ router.put('/:id', async (req, res) => {
   }
 });
 
+// DELETE an item
 router.delete('/:id', async (req, res) => {
   try {
     const item = await RoboticsInventory.findByIdAndDelete(req.params.id);
@@ -157,6 +138,7 @@ router.delete('/:id', async (req, res) => {
   }
 });
 
+// POST (delete) multiple items
 router.post('/bulk-delete', async (req, res) => {
     try {
         const { ids } = req.body;

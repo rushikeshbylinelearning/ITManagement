@@ -1,19 +1,18 @@
+// routes/settingsRoutes.js
+
 const express = require('express');
 const router = express.Router();
 const { getSettings, updateSettings } = require('../controllers/settingsController');
-const auth = require('../middleware/auth'); // Your existing auth middleware
+const { protect, authorize } = require('../middleware/auth');
 
-const adminOnly = (req, res, next) => {
-  if (req.user.role !== 'admin') {
-    return res.status(403).json({ msg: 'Access denied. Admins only.' });
-  }
-  next();
-};
+// @route   GET /api/settings
+// @desc    Get application settings
+// @access  Private (All authenticated users)
+router.get('/', protect, getSettings);
 
-// All users can get settings to populate dropdowns
-router.get('/', auth, getSettings);
-
-// Only admins can update settings
-router.put('/', auth, adminOnly, updateSettings);
+// @route   PUT /api/settings
+// @desc    Update application settings
+// @access  Private (Admin only)
+router.put('/', protect, authorize('admin'), updateSettings);
 
 module.exports = router;

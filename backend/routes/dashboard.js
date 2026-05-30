@@ -1,4 +1,4 @@
-// src/routes/dashboardRoutes.js
+// routes/dashboard.js
 
 const express = require('express');
 const router = express.Router();
@@ -6,11 +6,14 @@ const Asset = require('../models/Asset');
 const Ticket = require('../models/Ticket');
 const User = require('../models/User');
 const Allocation = require('../models/Allocation');
-const auth = require('../middleware/auth');
+const { protect } = require('../middleware/auth');
 
-router.use(auth);
+// ✅ Apply 'protect' middleware to all routes in this file
+router.use(protect);
 
-// Enhanced dashboard stats with more comprehensive data
+// @route   GET /api/dashboard/stats
+// @desc    Get dashboard statistics based on user role
+// @access  Private (All authenticated users)
 router.get('/stats', async (req, res) => {
   try {
     const isAdmin = req.user.role === 'admin' || req.user.role === 'technician';
@@ -19,36 +22,18 @@ router.get('/stats', async (req, res) => {
       Ticket.countDocuments({ status: { $regex: /^Open$/i } }),
       Asset.countDocuments(),
       User.aggregate([
-        {
-          $group: {
-            _id: { $ifNull: ["$role", "unknown"] },
-            count: { $sum: 1 }
-          }
-        }
+        { $group: { _id: { $ifNull: ["$role", "unknown"] }, count: { $sum: 1 } } }
       ]),
       Allocation.countDocuments()
     ]);
 
     let additionalStats = {};
     if (isAdmin) {
-      const [
-        closedTickets,
-        pendingTickets,
-        totalTickets,
-        assetCategories,
-        recentActivity
-      ] = await Promise.all([
+      const [ closedTickets, pendingTickets, totalTickets, assetCategories, recentActivity ] = await Promise.all([
         Ticket.countDocuments({ status: { $regex: /^Closed$/i } }),
         Ticket.countDocuments({ status: { $regex: /^In Progress$/i } }),
         Ticket.countDocuments(),
-        Asset.aggregate([
-          {
-            $group: {
-              _id: '$category',
-              count: { $sum: 1 }
-            }
-          }
-        ]),
+        Asset.aggregate([ { $group: { _id: '$category', count: { $sum: 1 } } } ]),
         Ticket.find().sort({ createdAt: -1 }).limit(5).populate('createdBy', 'name')
       ]);
 
@@ -57,33 +42,27 @@ router.get('/stats', async (req, res) => {
         pendingTickets,
         totalTickets,
         assetCategories: assetCategories.reduce((acc, cat) => {
-          acc[cat._id] = cat.count;
+          if (cat._id) acc[cat._id] = cat.count;
           return acc;
         }, {}),
         recentActivity,
-        systemHealth: {
-          uptime: process.uptime(),
-          memory: process.memoryUsage(),
-          timestamp: new Date()
-        }
+        systemHealth: { uptime: process.uptime(), memory: process.memoryUsage(), timestamp: new Date() }
       };
     }
 
     let userStats = {};
     if (!isAdmin) {
-      const employeeName = req.user.name?.trim();
-
       const [myAllocations, myTickets, myCompletedTickets] = await Promise.all([
-        Allocation.find({ 'Employee Name': { $regex: new RegExp(`^${employeeName}$`, 'i') } }),
-        Ticket.find({ createdBy: req.user.id }),
+        Allocation.countDocuments({ user: req.user.id }),
+        Ticket.countDocuments({ createdBy: req.user.id }),
         Ticket.countDocuments({ createdBy: req.user.id, status: { $regex: /^Closed$/i } })
       ]);
 
       userStats = {
-        myAssets: myAllocations.length,
-        myTickets: myTickets.length,
+        myAssets: myAllocations,
+        myTickets: myTickets,
         myCompletedTickets,
-        myOpenTickets: myTickets.length - myCompletedTickets
+        myOpenTickets: myTickets - myCompletedTickets
       };
     }
 
@@ -109,7 +88,9 @@ router.get('/stats', async (req, res) => {
   }
 });
 
-// Live updates for dashboard
+// @route   GET /api/dashboard/live-updates
+// @desc    Get live update stats
+// @access  Private (All authenticated users)
 router.get('/live-updates', async (req, res) => {
   try {
     const isAdmin = req.user.role === 'admin' || req.user.role === 'technician';
@@ -126,25 +107,16 @@ router.get('/live-updates', async (req, res) => {
 
     let userSpecificData = {};
     if (!isAdmin) {
-      const employeeName = req.user.name?.trim();
-
-      const myAllocations = await Allocation.find({ 'Employee Name': { $regex: new RegExp(`^${employeeName}$`, 'i') } });
-      const myTickets = await Ticket.find({ createdBy: req.user.id });
-
-      userSpecificData = {
-        myAssets: myAllocations.length,
-        myTickets: myTickets.length
-      };
+      const [myAllocations, myTickets] = await Promise.all([
+        Allocation.countDocuments({ user: req.user.id }),
+        Ticket.countDocuments({ createdBy: req.user.id })
+      ]);
+      userSpecificData = { myAssets: myAllocations, myTickets: myTickets };
     }
 
     res.json({
-      openTickets,
-      closedTickets,
-      pendingTickets,
-      totalTickets,
-      totalAssets,
-      totalAllocations,
-      ...userSpecificData,
+      openTickets, closedTickets, pendingTickets, totalTickets,
+      totalAssets, totalAllocations, ...userSpecificData,
       timestamp: new Date()
     });
   } catch (err) {
@@ -153,20 +125,20 @@ router.get('/live-updates', async (req, res) => {
   }
 });
 
-// My Dashboard data for employee view
+// @route   GET /api/dashboard/my-dashboard
+// @desc    Get dashboard data for the logged-in user
+// @access  Private (All authenticated users)
 router.get('/my-dashboard', async (req, res) => {
   try {
-    const employeeName = req.user.name?.trim();
-
     const [myAllocations, myTickets, myCompletedTickets, myOpenTickets] = await Promise.all([
-      Allocation.find({ 'Employee Name': { $regex: new RegExp(`^${employeeName}$`, 'i') } }),
+      Allocation.countDocuments({ user: req.user.id }),
       Ticket.find({ createdBy: req.user.id }).sort({ createdAt: -1 }).limit(10),
       Ticket.countDocuments({ createdBy: req.user.id, status: { $regex: /^Closed$/i } }),
       Ticket.countDocuments({ createdBy: req.user.id, status: { $regex: /^Open$/i } })
     ]);
 
     res.json({
-      myAssets: myAllocations.length,
+      myAssets: myAllocations,
       myTickets: myTickets.length,
       myCompletedTickets,
       myOpenTickets,
@@ -179,56 +151,29 @@ router.get('/my-dashboard', async (req, res) => {
   }
 });
 
-
-// ===================================================================
-// === THIS IS THE NEW, REQUIRED ROUTE THAT FIXES THE 404 ERROR ===
-// ===================================================================
 // @route   GET /api/dashboard/summary
-// @desc    Get total asset count and counts for each component type efficiently
-// @access  Private (uses auth middleware from above)
+// @desc    Get total asset count and counts for each component type
+// @access  Private (All authenticated users)
 router.get('/summary', async (req, res) => {
     try {
-      // 1. Get total asset count (this is extremely fast)
       const totalAssets = await Asset.countDocuments();
   
-      // 2. Get component breakdown using an efficient database aggregation.
-      // This is also very fast as it's a single operation on the database.
       const componentCountsResult = await Asset.aggregate([
-        {
-          // NOTE: Using 'category' as seen in your /stats route. Change to 'componentType' if that is the correct field name in your Asset model.
-          $group: {
-            _id: '$category',
-            count: { $sum: 1 }
-          }
-        },
-        {
-          $project: {
-            _id: 0,
-            component: '$_id',
-            count: 1
-          }
-        }
+        { $group: { _id: '$category', count: { $sum: 1 } } },
+        { $project: { _id: 0, component: '$_id', count: 1 } }
       ]);
   
-      // 3. Convert the result array to the { componentName: count } format for the frontend
       const componentCounts = componentCountsResult.reduce((acc, item) => {
-        if (item.component) {
-          acc[item.component] = item.count;
-        }
+        if (item.component) acc[item.component] = item.count;
         return acc;
       }, {});
   
-      // 4. Send the optimized data back to the frontend in one go.
-      res.json({
-        totalAssets,
-        componentCounts
-      });
+      res.json({ totalAssets, componentCounts });
   
     } catch (err) {
       console.error('❌ Dashboard summary error:', err.message);
       res.status(500).send('Server Error');
     }
   });
-
 
 module.exports = router;

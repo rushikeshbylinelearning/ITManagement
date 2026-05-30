@@ -1,0 +1,253 @@
+/* ==========================================================================
+   APP PAGES COMPACT — global sizing density (structure/colors unchanged)
+   Loaded after page-specific CSS; only spacing, type scale, and proportions.
+   ========================================================================== */
+
+/* ----- List page headers ----- */
+.allocation-list-header,
+.inventory-list-header,
+.user-list-header,
+.inquiry-list-header,
+.ticket-list-header,
+.robotics-inventory-list-header,
+.hr-inventory-list-header,
+.analytics-list-header,
+.hr-dashboard-header,
+.page-main-header {
+  padding: var(--spacing-3) var(--spacing-4);
+  gap: var(--spacing-3);
+}
+
+.allocation-list-title,
+.inventory-list-title,
+.user-list-title,
+.inquiry-list-title,
+.ticket-list-title,
+.robotics-inventory-list-title,
+.analytics-list-title,
+.hr-dashboard-title,
+.page-main-header .header-title {
+  font-size: var(--font-size-xl);
+  line-height: var(--line-height-tight);
+}
+
+/* ----- Filter / toolbar rows ----- */
+.allocation-filters-container,
+.inventory-filters-container,
+.user-filters-container,
+.inquiry-filters-container,
+.ticket-filters-container,
+.robotics-inventory-filters-container,
+.active-filter-bar {
+  padding: var(--spacing-3) var(--spacing-4);
+  gap: var(--spacing-3);
+}
+
+/* ----- Header action buttons ----- */
+.new-allocation-btn,
+.new-user-btn,
+.add-item-btn,
+.new-inquiry-btn,
+.new-inquiry-btn-themed,
+.new-ticket-btn,
+.delete-selected-btn,
+.nav-btn {
+  padding: var(--spacing-2) var(--spacing-4);
+  font-size: var(--font-size-sm);
+}
+
+/* ----- Table areas ----- */
+.allocation-table-container,
+.inventory-table-container,
+.user-table-container,
+.inquiry-table-container,
+.ticket-table-container,
+.robotics-inventory-table-container {
+  padding: var(--spacing-2) var(--spacing-4) 0;
+}
+
+.allocation-list-table thead th,
+.allocation-list-table tbody td,
+.inventory-list-table thead th,
+.inventory-list-table tbody td,
+.user-list-table thead th,
+.user-list-table tbody td,
+.inquiry-list-table thead th,
+.inquiry-list-table tbody td,
+.ticket-list-table thead th,
+.ticket-list-table tbody td,
+.robotics-inventory-list-table thead th,
+.robotics-inventory-list-table tbody td {
+  padding: var(--spacing-2) var(--spacing-3);
+}
+
+/* ----- Loading / empty states ----- */
+.allocation-page-feedback-wrapper,
+.analytics-feedback-wrapper,
+.hr-dashboard-feedback-wrapper {
+  padding: var(--spacing-10);
+  min-height: 35vh;
+  gap: var(--spacing-3);
+}
+
+.allocation-page-loading-text,
+.analytics-page-loading-text,
+.hr-dashboard-loading-text {
+  font-size: var(--font-size-base);
+}
+
+/* ----- Modals (shared class names) ----- */
+.modal-header,
+.snapshot-modal-header {
+  padding: var(--spacing-3) var(--spacing-4);
+}
+
+.modal-body,
+.snapshot-modal-content {
+  padding: var(--spacing-4);
+}
+
+.detail-grid,
+.snapshot-modal-grid {
+  gap: var(--spacing-4);
+}
+
+/* ----- Analytics page ----- */
+.analytics-page-container {
+  padding: var(--spacing-3);
+}
+
+.analytics-grid-container {
+  padding: var(--spacing-4);
+  gap: var(--spacing-4);
+}
+
+.kpi-grid {
+  gap: var(--spacing-3);
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+}
+
+.stats-card {
+  padding: var(--spacing-4);
+  gap: var(--spacing-3);
+}
+
+.stats-card-icon {
+  width: 44px;
+  height: 44px;
+}
+
+.stats-card-icon .MuiSvgIcon-root {
+  font-size: 1.5rem;
+}
+
+.stats-card-value {
+  font-size: var(--font-size-2xl);
+}
+
+.analytics-section-header {
+  padding: var(--spacing-3) var(--spacing-4);
+}
+
+.analytics-section-content {
+  padding: var(--spacing-4);
+}
+
+.activity-log-list {
+  gap: var(--spacing-3);
+}
+
+/* ----- HR dashboard ----- */
+.hr-dashboard-page {
+  padding: var(--spacing-2);
+}
+
+.hr-dashboard-content-wrapper {
+  margin: var(--spacing-3) auto;
+  border-radius: var(--radius-2xl);
+}
+
+.dashboard-grid,
+.dashboard-scroll-container {
+  padding: var(--spacing-4);
+  gap: var(--spacing-4);
+}
+
+.dashboard-card {
+  padding: var(--spacing-4);
+}
+
+.card-value {
+  font-size: var(--font-size-3xl);
+  margin-bottom: var(--spacing-3);
+}
+
+.dashboard-section-title {
+  font-size: var(--font-size-lg);
+  margin-bottom: var(--spacing-3);
+}
+
+/* ----- HR inventory scope ----- */
+.hr-inventory-page-scope {
+  gap: var(--spacing-4);
+}
+
+.page-main-header {
+  padding: var(--spacing-3) var(--spacing-4);
+  border-radius: var(--radius-xl);
+}
+
+.page-main-header .header-title {
+  font-size: var(--font-size-xl) !important;
+}
+
+/* ----- Ticket form modal ----- */
+.ticket-form-header {
+  padding: var(--spacing-4) var(--spacing-5);
+}
+
+.form-title {
+  font-size: var(--font-size-xl);
+}
+
+.ticket-form-overlay {
+  padding: 3vh 1rem;
+}
+
+/* ----- My assets grid ----- */
+.my-assets-grid-container {
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--spacing-4);
+  padding: var(--spacing-3);
+}
+
+.asset-card {
+  padding: var(--spacing-4);
+}
+
+.asset-card-title {
+  font-size: var(--font-size-base);
+}
+
+/* ----- Content card wrappers (slightly tighter radius) ----- */
+.allocation-content-wrapper,
+.inventory-content-wrapper,
+.user-content-wrapper,
+.inquiry-content-wrapper,
+.ticket-content-wrapper,
+.analytics-content-wrapper {
+  border-radius: var(--radius-xl);
+}
+
+@media (max-width: 768px) {
+  .analytics-page-container,
+  .hr-dashboard-page {
+    padding: var(--spacing-2);
+  }
+
+  .dashboard-grid,
+  .analytics-grid-container {
+    padding: var(--spacing-3);
+    gap: var(--spacing-3);
+  }
+}

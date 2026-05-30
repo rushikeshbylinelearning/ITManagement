@@ -1,26 +1,16 @@
-// src/components/MyAssetGrid.jsx
-
 import React, { useEffect, useState } from 'react';
-import api from '@/services/api';
 import {
-  Box,
-  Typography,
-  CircularProgress,
-  Paper,
-  Grid,
-  Alert,
-  Tooltip,
-  Modal,
-  IconButton,
-} from '@mui/material';
-import CloseIcon from '@mui/icons-material/Close';
-import ComputerIcon from '@mui/icons-material/Computer';
-import KeyboardIcon from '@mui/icons-material/Keyboard';
-import MouseIcon from '@mui/icons-material/Mouse';
-import PowerIcon from '@mui/icons-material/Power';
-import DevicesIcon from '@mui/icons-material/Devices';
-import DevicesOtherIcon from '@mui/icons-material/DevicesOther';
-
+  Monitor,
+  Keyboard,
+  Mouse,
+  Plug,
+  Cpu,
+  Package,
+} from 'lucide-react';
+import api from '@/services/api';
+import Spinner from '@/components/ui/Spinner';
+import Banner from '@/components/ui/Banner';
+import Modal from '@/components/ui/Modal';
 import '../styles/MyAssetGridPage.css';
 
 const MyAssetGrid = ({ userName }) => {
@@ -35,7 +25,7 @@ const MyAssetGrid = ({ userName }) => {
       try {
         const response = await api.get(`/allocations?userName=${encodeURIComponent(userName)}`);
         setAssets(response.data || []);
-      } catch (err) {
+      } catch {
         setError('Failed to load assets');
       } finally {
         setLoading(false);
@@ -56,12 +46,13 @@ const MyAssetGrid = ({ userName }) => {
 
   const getIcon = (type = '') => {
     const key = type.toLowerCase();
-    if (key.includes('monitor')) return <ComputerIcon />;
-    if (key.includes('keyboard')) return <KeyboardIcon />;
-    if (key.includes('mouse')) return <MouseIcon />;
-    if (key.includes('ups')) return <PowerIcon />;
-    if (key.includes('cpu') || key.includes('computer')) return <DevicesIcon />;
-    return <DevicesOtherIcon />;
+    const cls = 'h-8 w-8';
+    if (key.includes('monitor')) return <Monitor className={cls} aria-hidden />;
+    if (key.includes('keyboard')) return <Keyboard className={cls} aria-hidden />;
+    if (key.includes('mouse')) return <Mouse className={cls} aria-hidden />;
+    if (key.includes('ups')) return <Plug className={cls} aria-hidden />;
+    if (key.includes('cpu') || key.includes('computer')) return <Cpu className={cls} aria-hidden />;
+    return <Package className={cls} aria-hidden />;
   };
 
   const getAssetClass = (type = '') => {
@@ -76,87 +67,63 @@ const MyAssetGrid = ({ userName }) => {
 
   if (loading) {
     return (
-      <Box display="flex" justifyContent="center" alignItems="center" p={4}>
-        <CircularProgress />
-        <Typography ml={2}>Loading Assets...</Typography>
-      </Box>
+      <div className="flex items-center justify-center gap-2 p-8">
+        <Spinner />
+        <span className="text-sm text-gray-600">Loading Assets...</span>
+      </div>
     );
   }
 
-  if (error) return <Alert severity="error">{error}</Alert>;
+  if (error) return <Banner severity="error">{error}</Banner>;
 
   if (assets.length === 0) {
     return (
-      <Typography variant="h6" align="center" mt={4}>
-        No assets assigned yet.
-      </Typography>
+      <p className="mt-8 text-center text-lg text-gray-600">No assets assigned yet.</p>
     );
   }
 
   return (
     <>
-      <Grid container spacing={3} className="asset-grid-container">
+      <div className="asset-grid-container grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3">
         {assets.map((asset, index) => {
           const type = asset?.Asset_Type || 'Other';
           const assetClass = getAssetClass(type);
           return (
-            <Grid item xs={12} sm={6} md={4} key={index}>
-              <Paper
-                className={`asset-card ${assetClass}`}
-                elevation={4}
-                onClick={() => handleOpenModal(asset)}
-                style={{ cursor: 'pointer' }}
-              >
-                <Tooltip title={type} arrow>
-                  <div className="asset-card-icon">{getIcon(type)}</div>
-                </Tooltip>
-                <div className="asset-card-content">
-                  <div className="asset-card-title">{type}</div>
-                  <div className="asset-card-detail">Brand: {asset?.Brand || 'N/A'}</div>
-                  <div className="asset-card-detail">Model: {asset?.Model || 'N/A'}</div>
-                  <div className="asset-card-detail">Status: {asset?.Status || 'Unknown'}</div>
-                  <div className="asset-card-detail">Serial No: {asset?.Serial_Number || '—'}</div>
-                </div>
-              </Paper>
-            </Grid>
+            <div
+              key={index}
+              className={`asset-card ${assetClass} cursor-pointer rounded-lg bg-white shadow-md`}
+              onClick={() => handleOpenModal(asset)}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => e.key === 'Enter' && handleOpenModal(asset)}
+              title={type}
+            >
+              <div className="asset-card-icon">{getIcon(type)}</div>
+              <div className="asset-card-content">
+                <div className="asset-card-title">{type}</div>
+                <div className="asset-card-detail">Brand: {asset?.Brand || 'N/A'}</div>
+                <div className="asset-card-detail">Model: {asset?.Model || 'N/A'}</div>
+                <div className="asset-card-detail">Status: {asset?.Status || 'Unknown'}</div>
+                <div className="asset-card-detail">Serial No: {asset?.Serial_Number || '—'}</div>
+              </div>
+            </div>
           );
         })}
-      </Grid>
+      </div>
 
-      <Modal open={modalOpen} onClose={handleCloseModal}>
-        <Box
-          sx={{
-            position: 'absolute',
-            top: '50%',
-            left: '50%',
-            transform: 'translate(-50%, -50%)',
-            bgcolor: 'background.paper',
-            boxShadow: 24,
-            p: 4,
-            borderRadius: 3,
-            width: '90%',
-            maxWidth: 500,
-            outline: 'none',
-          }}
-        >
-          <IconButton
-            onClick={handleCloseModal}
-            sx={{ position: 'absolute', top: 8, right: 8 }}
-          >
-            <CloseIcon />
-          </IconButton>
-          {selectedAsset && (
-            <>
-              <Typography variant="h5" gutterBottom>
-                {selectedAsset.Asset_Type || 'Device Details'}
-              </Typography>
-              <Typography><strong>Brand:</strong> {selectedAsset.Brand || 'N/A'}</Typography>
-              <Typography><strong>Model:</strong> {selectedAsset.Model || 'N/A'}</Typography>
-              <Typography><strong>Status:</strong> {selectedAsset.Status || 'N/A'}</Typography>
-              <Typography><strong>Serial No:</strong> {selectedAsset.Serial_Number || '—'}</Typography>
-            </>
-          )}
-        </Box>
+      <Modal
+        open={modalOpen}
+        onClose={handleCloseModal}
+        title={selectedAsset?.Asset_Type || 'Device Details'}
+      >
+        {selectedAsset ? (
+          <div className="space-y-2 text-sm text-gray-800">
+            <p><strong>Brand:</strong> {selectedAsset.Brand || 'N/A'}</p>
+            <p><strong>Model:</strong> {selectedAsset.Model || 'N/A'}</p>
+            <p><strong>Status:</strong> {selectedAsset.Status || 'N/A'}</p>
+            <p><strong>Serial No:</strong> {selectedAsset.Serial_Number || '—'}</p>
+          </div>
+        ) : null}
       </Modal>
     </>
   );

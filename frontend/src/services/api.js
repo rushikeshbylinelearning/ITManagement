@@ -1,41 +1,83 @@
 import axios from 'axios';
 
-// // // 1. Create a new Axios instance
-//  const api = axios.create({
-//    baseURL: 'https://itmanagement.bylinelms.com/api' , // Your backend URL
-//  });
+// Determine the correct backend URL based on environment
+const getBackendURL = () => {
+  // Check if we're in development mode
+  if (import.meta.env.DEV) {
+    return 'http://localhost:5001/api'; // Local development
+  }
+  // Production mode - use the production domain
+  return 'https://itmanagement.bylinelms.com/api';
+};
 
+// Create Axios instance with dynamic backend URL
 const api = axios.create({
-  baseURL: 'http://localhost:5001/api' // <-- CORRECTED FOR LOCAL DEVELOPMENT
+  baseURL: getBackendURL(),
+  withCredentials: true,
+  timeout: 10000,
+  headers: {
+    'Content-Type': 'application/json',
+  }
 });
 
+// Log the backend URL being used (for debugging)
+console.log('🔧 API Configuration:', {
+  baseURL: api.defaults.baseURL,
+  withCredentials: api.defaults.withCredentials,
+  timeout: api.defaults.timeout,
+  environment: import.meta.env.DEV ? 'development' : 'production'
+});
+
+// Add request interceptor for debugging
 api.interceptors.request.use(
   (config) => {
-    const token = sessionStorage.getItem('token');
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
+    console.log('🚀 API Request:', {
+      method: config.method?.toUpperCase(),
+      url: config.url,
+      baseURL: config.baseURL,
+      fullURL: `${config.baseURL}${config.url}`,
+      withCredentials: config.withCredentials,
+      timestamp: new Date().toISOString()
+    });
     return config;
   },
   (error) => {
+    console.error('❌ API Request Error:', error);
     return Promise.reject(error);
   }
 );
 
-
-
 api.interceptors.response.use(
   (response) => {
+    console.log('✅ API Response:', {
+      method: response.config.method?.toUpperCase(),
+      url: response.config.url,
+      status: response.status,
+      statusText: response.statusText,
+      timestamp: new Date().toISOString()
+    });
     return response;
   },
   (error) => {
+    console.error('❌ API Response Error:', {
+      method: error.config?.method?.toUpperCase(),
+      url: error.config?.url,
+      status: error.response?.status,
+      statusText: error.response?.statusText,
+      errorMessage: error.message,
+      timestamp: new Date().toISOString()
+    });
+    
     if (error.response && error.response.status === 401) {
-      console.error("Authentication Error: Token is invalid or expired.");
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
-      sessionStorage.removeItem('token');
+      console.error("🔐 Authentication Error: Token is invalid or expired.");
+      // Clear local session storage
       sessionStorage.removeItem('user');
-      window.location.href = '/login';
+      sessionStorage.removeItem('authTimestamp');
+      // Only redirect to login if not already on login page
+      if (window.location.pathname !== '/login') {
+        console.log('🔄 Redirecting to login page');
+        window.location.href = '/login';
+      }
     }
     return Promise.reject(error);
   }

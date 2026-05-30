@@ -2,9 +2,16 @@
 const express = require('express');
 const router = express.Router();
 const ComponentType = require('../models/ComponentType');
+const { protect, authorize } = require('../middleware/auth');
 
-// GET all component types
-router.get('/', async (req, res) => {
+// ✅ All routes are now protected.
+// GET is available to all logged-in users to populate dropdowns.
+// POST, PUT, DELETE are restricted to admins and technicians.
+
+// @route   GET /api/component-types
+// @desc    Get all component types
+// @access  Private (All authenticated users)
+router.get('/', protect, async (req, res) => {
   try {
     const types = await ComponentType.find().sort({ name: 1 });
     res.json(types);
@@ -13,14 +20,16 @@ router.get('/', async (req, res) => {
   }
 });
 
-// POST new component type
-router.post('/', async (req, res) => {
+// @route   POST /api/component-types
+// @desc    Create new component type
+// @access  Private (Admin/Technician)
+router.post('/', protect, authorize('admin', 'technician'), async (req, res) => {
   try {
     const { name, description } = req.body;
 
     if (!name) return res.status(400).json({ msg: 'Name is required' });
 
-    const existing = await ComponentType.findOne({ name: name.trim() });
+    const existing = await ComponentType.findOne({ name: { $regex: new RegExp(`^${name.trim()}$`, 'i') } });
     if (existing) return res.status(400).json({ msg: 'Component type already exists' });
 
     const newType = new ComponentType({ name: name.trim(), description });
@@ -31,8 +40,10 @@ router.post('/', async (req, res) => {
   }
 });
 
-// PUT update component type
-router.put('/:id', async (req, res) => {
+// @route   PUT /api/component-types/:id
+// @desc    Update a component type
+// @access  Private (Admin/Technician)
+router.put('/:id', protect, authorize('admin', 'technician'), async (req, res) => {
   try {
     const { name, description } = req.body;
 
@@ -50,8 +61,10 @@ router.put('/:id', async (req, res) => {
   }
 });
 
-// DELETE component type
-router.delete('/:id', async (req, res) => {
+// @route   DELETE /api/component-types/:id
+// @desc    Delete a component type
+// @access  Private (Admin/Technician)
+router.delete('/:id', protect, authorize('admin', 'technician'), async (req, res) => {
   try {
     const deleted = await ComponentType.findByIdAndDelete(req.params.id);
     if (!deleted) return res.status(404).json({ msg: 'Component type not found' });

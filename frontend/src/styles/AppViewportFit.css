@@ -1,0 +1,327 @@
+/* ==========================================================================
+   VIEWPORT FIT — list/data pages fill the shell; table scrolls inside the card
+   ========================================================================== */
+
+/* Layout shell: no page-level scroll */
+.app-shell {
+  display: flex;
+  height: 100%;
+  max-height: 100%;
+  overflow: hidden;
+}
+
+.app-main-content {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  max-height: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+.app-main-outlet {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.app-main-outlet > * {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Lazy route pages that render a single viewport-fill root */
+.app-main-outlet .systems-page-container {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+}
+
+.app-main-outlet .systems-page-container .systems-page {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+}
+
+/* Dashboard / tall content pages scroll inside the outlet */
+.app-main-outlet > .dashboard-page-scope,
+.app-main-outlet > .MuiPaper-root {
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* ----- Shared list page card (allocation-style) ----- */
+.allocation-page-container,
+.user-page-container,
+.inquiry-page-container,
+.ticket-page-container,
+.robotics-inventory-page-container,
+.systems-page-container {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--theme-bg-main, #f4f6f8);
+}
+
+.list-page,
+.allocation-content-wrapper,
+.user-content-wrapper,
+.inquiry-content-wrapper,
+.ticket-content-wrapper,
+.robotics-inventory-content-wrapper,
+.inventory-content-wrapper {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.list-page-filters {
+  flex-shrink: 0;
+}
+
+.list-page-scroll-area {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.allocation-list-header,
+.inventory-list-header,
+.user-list-header,
+.inquiry-list-header,
+.ticket-list-header,
+.robotics-inventory-list-header,
+.allocation-filters-container,
+.inventory-filters-container,
+.user-filters-container,
+.inquiry-filters-container,
+.ticket-filters-container,
+.robotics-inventory-filters-container {
+  flex-shrink: 0;
+}
+
+.allocation-list-header,
+.inventory-list-header,
+.user-list-header,
+.inquiry-list-header,
+.ticket-list-header,
+.robotics-inventory-list-header {
+  padding: var(--spacing-2) var(--spacing-3);
+  gap: var(--spacing-2);
+}
+
+.allocation-list-title,
+.inventory-list-title,
+.user-list-title,
+.inquiry-list-title,
+.ticket-list-title,
+.robotics-inventory-list-title {
+  font-size: var(--font-size-lg);
+  line-height: 1.2;
+}
+
+.allocation-filters-container,
+.inventory-filters-container,
+.user-filters-container,
+.inquiry-filters-container,
+.ticket-filters-container,
+.robotics-inventory-filters-container {
+  padding: var(--spacing-2) var(--spacing-3);
+  gap: var(--spacing-2);
+}
+
+.filter-input {
+  padding: 0.3rem 0.5rem;
+  font-size: 0.8125rem;
+  line-height: 1.25;
+  min-height: 2rem;
+}
+
+.filter-input.has-icon {
+  padding-left: 2rem;
+}
+
+.filter-input-group .filter-icon {
+  left: 8px;
+  font-size: 1.1rem !important;
+}
+
+.new-allocation-btn,
+.new-user-btn,
+.add-item-btn,
+.new-inquiry-btn,
+.new-ticket-btn,
+.import-btn {
+  padding: 0.3rem 0.75rem;
+  font-size: 0.8125rem;
+  gap: var(--spacing-1);
+}
+
+.new-allocation-btn svg,
+.new-user-btn svg,
+.add-item-btn svg {
+  font-size: 1.1rem !important;
+}
+
+.scrollable-area {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  /* Vertical scroll only inside *-table-container, never here */
+  overscroll-behavior: contain;
+}
+
+.allocation-table-container,
+.inventory-table-container,
+.user-table-container,
+.inquiry-table-container,
+.ticket-table-container,
+.robotics-inventory-table-container,
+.systems-grid-panel {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--spacing-1) var(--spacing-3) 0;
+  -webkit-overflow-scrolling: touch;
+}
+
+.allocation-list-table thead th,
+.inventory-list-table thead th,
+.user-list-table thead th,
+.inquiry-list-table thead th,
+.ticket-list-table thead th,
+.robotics-inventory-list-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 0.35rem 0.5rem;
+  font-size: 0.6875rem;
+  line-height: 1.2;
+  background-color: #f8f9fa;
+  box-shadow: 0 1px 0 #e0e0e0;
+}
+
+.allocation-list-table tbody td,
+.inventory-list-table tbody td,
+.user-list-table tbody td,
+.inquiry-list-table tbody td,
+.ticket-list-table tbody td,
+.robotics-inventory-list-table tbody td {
+  padding: 0.3rem 0.5rem;
+  font-size: 0.8125rem;
+  line-height: 1.25;
+}
+
+.allocation-list-table tbody tr,
+.inventory-list-table tbody tr,
+.user-list-table tbody tr,
+.inquiry-list-table tbody tr,
+.ticket-list-table tbody tr {
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.action-btn {
+  padding: 0.2rem;
+  min-width: 1.75rem;
+  min-height: 1.75rem;
+}
+
+.action-btn .MuiSvgIcon-root {
+  font-size: 1rem !important;
+}
+
+.status-chip,
+.warranty-status-badge {
+  padding: 0.1rem 0.5rem;
+  font-size: 0.6875rem;
+  line-height: 1.2;
+}
+
+.list-page-pagination {
+  flex-shrink: 0;
+  padding: var(--spacing-2) var(--spacing-3) !important;
+}
+
+.list-page-pagination .MuiPaginationItem-root {
+  min-width: 28px;
+  height: 28px;
+  font-size: 0.8125rem;
+}
+
+.allocation-page-feedback-wrapper,
+.user-page-feedback-wrapper {
+  flex: 1;
+  min-height: 0;
+  padding: var(--spacing-6);
+}
+
+/* HR inventory MUI table pages */
+.hr-inventory-page-scope {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  gap: var(--spacing-3);
+}
+
+.hr-inventory-page-scope .table-container {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.hr-inventory-page-scope .MuiTableContainer-root {
+  flex: 1;
+  min-height: 0;
+  overflow: auto !important;
+}
+
+.hr-inventory-page-scope .MuiTableCell-root {
+  padding-top: 0.35rem !important;
+  padding-bottom: 0.35rem !important;
+  font-size: 0.8125rem !important;
+}
+
+.hr-inventory-page-scope .MuiTableCell-head {
+  padding-top: 0.4rem !important;
+  padding-bottom: 0.4rem !important;
+  font-size: 0.6875rem !important;
+}
+
+/* Analytics / HR dashboard — internal scroll only */
+.analytics-page-container,
+.hr-dashboard-page {
+  height: 100%;
+  max-height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0;
+}
+
+@media (max-width: 768px) {
+  .app-main-outlet {
+    padding-left: var(--spacing-2) !important;
+    padding-right: var(--spacing-2) !important;
+  }
+
+  .allocation-list-header,
+  .allocation-filters-container {
+    padding: var(--spacing-2);
+  }
+}

@@ -8,7 +8,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
-  padding: var(--spacing-6);
+  padding: var(--spacing-3);
   background: linear-gradient(135deg, var(--neutral-50) 0%, var(--primary-50) 50%, var(--secondary-50) 100%);
   position: relative;
   overflow-y: auto;
@@ -58,13 +58,13 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: var(--spacing-5) var(--spacing-6);
+  padding: var(--spacing-3) var(--spacing-4);
   background: var(--gradient-neutral);
   border-bottom: 1px solid var(--neutral-200);
 }
 
 .analytics-list-title {
-  font-size: var(--font-size-2xl);
+  font-size: var(--font-size-xl);
   font-weight: var(--font-weight-bold);
   color: white;
   margin: 0;
@@ -73,9 +73,9 @@
 
 /* ===== MAIN GRID LAYOUT ===== */
 .analytics-grid-container {
-  padding: var(--spacing-6);
+  padding: var(--spacing-3);
   display: grid;
-  gap: var(--spacing-6);
+  gap: var(--spacing-4);
   grid-template-columns: 1fr;
 }
 
@@ -90,8 +90,8 @@
 
 .kpi-grid {
   display: grid;
-  gap: var(--spacing-5);
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--spacing-3);
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
 }
 
 /* ===== KPI STATS CARD STYLING ===== */
@@ -99,7 +99,7 @@
   display: flex;
   align-items: center;
   gap: var(--spacing-4);
-  padding: var(--spacing-5);
+  padding: var(--spacing-4);
   background-color: #fff;
   border-radius: var(--radius-xl);
   border: 1px solid var(--neutral-200);
@@ -116,16 +116,16 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 56px;
-  height: 56px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
 }
 .stats-card-icon .MuiSvgIcon-root {
-  font-size: 2rem;
+  font-size: 1.5rem;
 }
 
 .stats-card-value {
-  font-size: var(--font-size-3xl);
+  font-size: var(--font-size-2xl);
   font-weight: var(--font-weight-bold);
   color: var(--neutral-800);
   margin: 0;
@@ -169,7 +169,7 @@
   color: var(--neutral-500);
 }
 .analytics-section-content {
-  padding: var(--spacing-5);
+  padding: var(--spacing-4);
 }
 
 /* ===== ACTIVITY LOG STYLING ===== */
@@ -221,15 +221,15 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: var(--spacing-16);
-  min-height: 50vh;
+  padding: var(--spacing-10);
+  min-height: 35vh;
 }
 .analytics-page-loading {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--spacing-6);
+  gap: var(--spacing-4);
 }
 .analytics-page-spinner {
   width: 50px; height: 50px;

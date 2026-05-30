@@ -1,190 +1,267 @@
-/* LoginUnified.css - The Unified Professional Theme */
+/* LoginUnified.css */
 
-/* ===== MAIN CONTAINER (Copied from TicketListPage.css) ===== */
-.login-page-container {
-  min-height: 100vh;
-  display: grid;
-  place-items: center;
-  padding: var(--spacing-4);
-  background: linear-gradient(135deg, var(--neutral-50) 0%, var(--primary-50) 50%, var(--secondary-50) 100%);
-  position: relative;
-  overflow: hidden;
+/* ===== THEME VARIABLES (Updated with your requested colors) ===== */
+:root {
+  --theme-primary: #D32F2F;        /* Main action color (red) */
+  --theme-primary-dark: #B71C1C;
+  --theme-text-dark: #2c3e50;      /* Main text color (dark blue) */
+  --theme-bg-main: #f4f6f8;        /* Light grey background for the form side */
+  --theme-bg-card: #ffffff;
+  --theme-text-light: #e0e0e0;
+  --theme-border-color: #dbe1e8;
+  --theme-primary-light-bg: rgba(211, 47, 47, 0.08);
+
+  --radius-lg: 8px;
+  --radius-xl: 12px;
 }
 
-.login-page-container::before {
+/* ===== MAIN PAGE CONTAINER - SPLIT LAYOUT ===== */
+.login-page-container {
+  display: flex;
+  min-height: 100vh;
+  width: 100%;
+  background-color: var(--theme-bg-main);
+}
+
+/* ===== LEFT ILLUSTRATION PANEL ===== */
+.login-illustration-panel {
+  flex: 0 0 55%; /* Takes up 55% of the width */
+  background-image: url('/Images/IT.png');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end; /* Aligns content to the bottom */
+  padding: 3rem 4rem;
+  position: relative;
+}
+/* Dark overlay for better text readability */
+.login-illustration-panel::before {
   content: '';
   position: absolute;
-  inset: -200px;
-  background: 
-    radial-gradient(circle at 20% 20%, var(--primary-100) 0%, transparent 50%),
-    radial-gradient(circle at 80% 80%, var(--secondary-100) 0%, transparent 50%);
-  opacity: 0.4;
-  z-index: 0;
-  animation: backgroundFloat 20s ease-in-out infinite alternate;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(to top, rgba(10, 25, 41, 0.7), transparent);
 }
-
-@keyframes backgroundFloat {
-  0% { transform: scale(1) rotate(0deg); }
-  100% { transform: scale(1.05) rotate(1deg); }
-}
-
-/* ===== CONTENT WRAPPER (This is the Login Card itself) ===== */
-.login-card-wrapper {
-  width: 100%;
-  max-width: 450px;
-  background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(20px);
-  border-radius: var(--radius-3xl);
-  box-shadow: var(--shadow-2xl);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  padding: var(--spacing-8);
+.illustration-content {
   position: relative;
   z-index: 1;
-  animation: fadeInScale 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+  color: white;
+}
+.illustration-title {
+  font-size: 2.5rem;
+  font-weight: 700;
+  margin-bottom: 1rem; /* Increased margin */
+  line-height: 1.3;
+}
+.illustration-subtitle {
+  font-size: 1.1rem;
+  font-weight: 300;
+  max-width: 450px;
+  color: var(--theme-text-light);
+  line-height: 1.6;
 }
 
-@keyframes fadeInScale {
-  from { opacity: 0; transform: scale(0.95) translateY(20px); }
-  to { opacity: 1; transform: scale(1) translateY(0); }
+/* ===== NEW: TEXT HIGHLIGHT STYLE ===== */
+.text-highlight {
+  /* A light blue with transparency to match the reference */
+  background-color: rgba(135, 206, 250, 0.8);
+  padding: 0.2em 0.6em; /* Padding relative to the font size */
+  border-radius: 6px;   /* Slightly rounded corners for the box */
+
+  /* This is the magic property! It ensures that when text wraps to a new line,
+     each line gets its own separate highlight box. */
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 
-/* ===== Card Header ===== */
+
+/* ===== RIGHT FORM PANEL ===== */
+.login-form-panel {
+  flex: 0 0 45%; /* Takes up 45% of the width */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+}
+/* This is the white box containing the form elements */
+.login-box {
+  width: 100%;
+  max-width: 420px;
+  animation: fadeIn 0.6s ease-out forwards;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(15px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ===== HEADER & TEXT INSIDE FORM PANEL ===== */
 .login-header {
+  margin-bottom: 2.5rem;
   text-align: center;
-  margin-bottom: var(--spacing-6);
 }
-
 .login-title {
-  font-size: var(--font-size-3xl);
-  font-weight: var(--font-weight-bold);
-  color: var(--neutral-800);
+  font-size: 2rem;
+  font-weight: 700;
+  color: var(--theme-text-dark);
+  margin: 0 0 0.5rem 0;
 }
-
 .login-subtitle {
-  font-size: var(--font-size-base);
-  color: var(--neutral-600);
-  margin-top: var(--spacing-2);
+  font-size: 1rem;
+  color: #64748b;
+  margin: 0;
 }
 
-/* ===== Form Elements (Styled like Ticket Page Filters) ===== */
+/* ===== FORM & INPUTS ===== */
 .login-form {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-5);
+  gap: 1.5rem;
 }
-
 .login-form-group {
   position: relative;
-  display: flex;
-  align-items: center;
 }
-
-.login-input-icon {
-  position: absolute;
-  left: 14px;
-  color: var(--neutral-400);
-  pointer-events: none;
-  transition: color 0.2s ease;
-}
-
 .login-input {
   width: 100%;
-  padding: var(--spacing-3) var(--spacing-4) var(--spacing-3) 40px;
-  font-size: var(--font-size-base);
-  border: 1px solid var(--neutral-300);
+  padding: 1rem 1rem 1rem 3rem; /* Space for icon */
+  border: 1px solid var(--theme-border-color);
   border-radius: var(--radius-lg);
-  background: white;
-  transition: all var(--transition-base);
+  font-size: 1rem;
+  background-color: #f8fafc;
+  transition: all 0.2s ease-in-out;
 }
-
+.login-input::placeholder {
+  color: #94a3b8;
+}
 .login-input:focus {
   outline: none;
-  border-color: var(--primary-500);
-  box-shadow: 0 0 0 3px rgba(var(--primary-500-rgb), 0.2);
+  background-color: var(--theme-bg-card);
+  border-color: var(--theme-primary);
+  box-shadow: 0 0 0 3px var(--theme-primary-light-bg);
+}
+.login-input-icon {
+  position: absolute;
+  left: 1rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #94a3b8;
+  pointer-events: none;
 }
 
-.login-input:focus ~ .login-input-icon {
-  color: var(--primary-500);
-}
-
-/* ===== Buttons (Styled like Ticket Page Buttons) ===== */
-.login-submit-btn,
-.portal-btn {
-  display: grid;
-  place-items: center;
-  min-height: 52px;
-  padding: var(--spacing-3) var(--spacing-6);
-  border: none;
-  border-radius: var(--radius-xl);
-  font-weight: var(--font-weight-semibold);
-  font-size: var(--font-size-lg);
-  transition: all var(--transition-base);
-  box-shadow: var(--shadow-md);
+/* ===== BUTTONS ===== */
+.login-submit-btn, .portal-btn {
+  width: 100%;
+  padding: 1rem;
+  border-radius: var(--radius-lg);
+  font-size: 1rem;
+  font-weight: 600;
+  border: 1px solid transparent;
   cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  transition: all 0.2s ease-in-out;
 }
 
-.login-submit-btn:hover,
-.portal-btn:hover {
+.login-submit-btn, .portal-btn.primary {
+  background-color: var(--theme-primary);
+  color: white;
+}
+.login-submit-btn:hover:not(:disabled), .portal-btn.primary:hover {
+  background-color: var(--theme-primary-dark);
   transform: translateY(-2px);
-  box-shadow: var(--shadow-lg);
-  filter: brightness(1.1);
+  box-shadow: 0 4px 15px rgba(211, 47, 47, 0.25);
+}
+.login-submit-btn:disabled {
+  opacity: 0.7;
+  cursor: wait;
 }
 
-/* --- Primary Button Style --- */
-.login-submit-btn,
-.portal-btn.primary {
-  background: var(--gradient-primary);
-  color: white;
-}
-
-/* --- Secondary Button Style --- */
 .portal-btn.secondary {
-  background: var(--gradient-neutral);
-  color: white;
+  background-color: var(--theme-bg-card);
+  color: var(--theme-text-dark);
+  border-color: var(--theme-border-color);
+}
+.portal-btn.secondary:hover {
+  border-color: var(--theme-text-dark);
+  background-color: #f8fafc;
 }
 
-/* --- Back Button Style --- */
+/* ===== BACK BUTTON ===== */
 .back-btn {
-  margin-top: var(--spacing-4);
-  text-align: center;
-  color: var(--neutral-600);
+  margin-top: 2rem;
+  color: #64748b;
   cursor: pointer;
-  font-weight: 500;
-  transition: color 0.2s ease;
+  font-size: 0.9rem;
+  text-align: center;
+  transition: color 0.2s;
 }
 .back-btn:hover {
-  color: var(--primary-600);
+  color: var(--theme-primary);
 }
 
-
-/* --- Loading Spinner --- */
-.login-submit-btn.is-loading {
-  cursor: not-allowed;
-  filter: brightness(0.9);
+/* ===== ERROR & LOADING STATES ===== */
+.login-error {
+  background-color: var(--theme-primary-light-bg);
+  color: var(--theme-primary-dark);
+  padding: 0.8rem 1rem;
+  border-radius: var(--radius-lg);
+  font-size: 0.9rem;
+  text-align: center;
 }
 .login-spinner {
-  width: 24px; height: 24px;
+  width: 20px;
+  height: 20px;
   border: 3px solid rgba(255, 255, 255, 0.3);
   border-top-color: white;
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
+  margin: 0 auto;
 }
-@keyframes spin { to { transform: rotate(360deg); } }
-
-/* ===== Error Feedback ===== */
-.login-error {
-  background: var(--error-50);
-  border: 1px solid var(--error-200);
-  color: var(--error-700);
-  padding: var(--spacing-3) var(--spacing-4);
-  border-radius: var(--radius-lg);
-  font-size: var(--font-size-sm);
-  font-weight: 500;
+@keyframes spin {
+  to { transform: rotate(360deg); }
 }
 
-/* ===== Responsive Design ===== */
+/* ===== RESPONSIVE DESIGN FOR TABLET & MOBILE ===== */
+@media (max-width: 1024px) {
+  .login-page-container {
+    flex-direction: column;
+  }
+  .login-illustration-panel {
+    flex: 0 0 300px; /* Fixed height for the header on mobile */
+    justify-content: center;
+    text-align: center;
+    padding: 2rem;
+  }
+  .illustration-subtitle {
+    margin: 0 auto;
+  }
+  .login-form-panel {
+    flex-grow: 1; /* Takes up remaining space */
+  }
+}
+
 @media (max-width: 480px) {
-  .login-card-wrapper {
-    padding: var(--spacing-6);
+  .login-illustration-panel {
+    flex: 0 0 200px; /* Even smaller header */
+  }
+  .illustration-title {
+    font-size: 1.8rem;
+  }
+  .illustration-subtitle {
+    font-size: 0.9rem;
+  }
+  .login-form-panel {
+    padding: 1rem;
+  }
+  .login-box {
+    padding: 1.5rem;
+    background-color: transparent;
+    box-shadow: none;
   }
 }
