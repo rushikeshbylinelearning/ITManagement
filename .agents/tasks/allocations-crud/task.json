@@ -1,0 +1,7 @@
+{
+  "task_id": "task-allocations-crud",
+  "task_description": "Add full CRUD and bulk operations to the Allocations feature",
+  "status": "completed",
+  "feature_order": ["FEAT-001", "FEAT-002"],
+  "blocked_reason": null
+}
