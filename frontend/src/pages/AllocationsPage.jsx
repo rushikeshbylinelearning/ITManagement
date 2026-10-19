@@ -51,6 +51,17 @@ export function AllocationsPage() {
   const [openMenuId, setOpenMenuId] = useState(null);
   const bulkResetKey = `${searchTerm}-${statusFilter}`;
 
+  // Keyboard navigation for action menu
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (openMenuId && e.key === 'Escape') {
+        setOpenMenuId(null);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [openMenuId]);
+
   const filteredAllocations = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return allocations.filter((allocation) => {
@@ -373,6 +384,9 @@ export function AllocationsPage() {
                         size="sm"
                         leftIcon={<MoreVertical className="h-4 w-4" />}
                         onClick={() => setOpenMenuId(openMenuId === allocation._id ? null : allocation._id)}
+                        aria-expanded={openMenuId === allocation._id}
+                        aria-haspopup="menu"
+                        aria-label={`Actions for allocation ${getItemLabel(allocation)}`}
                       >
                         Actions
                       </Button>
@@ -382,9 +396,15 @@ export function AllocationsPage() {
                           <div 
                             className="fixed inset-0 z-10" 
                             onClick={() => setOpenMenuId(null)}
+                            aria-hidden="true"
                           />
-                          <div className="absolute left-0 top-full z-20 mt-1 w-48 rounded-lg border border-surface-border bg-surface-raised shadow-lg">
+                          <div 
+                            className="absolute left-0 top-full z-20 mt-1 w-48 rounded-lg border border-surface-border bg-surface-raised shadow-lg"
+                            role="menu"
+                            aria-label="Allocation actions"
+                          >
                             <button
+                              role="menuitem"
                               className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-charcoal-700 hover:bg-surface-muted transition-colors"
                               onClick={() => {
                                 setSelectedAllocation(allocation);
@@ -396,6 +416,7 @@ export function AllocationsPage() {
                               View Details
                             </button>
                             <button
+                              role="menuitem"
                               className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-charcoal-700 hover:bg-surface-muted transition-colors"
                               onClick={() => {
                                 setSelectedAllocation(allocation);
@@ -408,6 +429,7 @@ export function AllocationsPage() {
                             </button>
                             {(allocation.status === 'active' || allocation.status === 'overdue') && (
                               <button
+                                role="menuitem"
                                 className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-charcoal-700 hover:bg-surface-muted transition-colors"
                                 onClick={() => {
                                   handleReturnAllocation(allocation);
@@ -419,6 +441,7 @@ export function AllocationsPage() {
                               </button>
                             )}
                             <button
+                              role="menuitem"
                               className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-danger-600 hover:bg-danger-50 transition-colors rounded-b-lg"
                               onClick={() => {
                                 handleDeleteAllocation(allocation);

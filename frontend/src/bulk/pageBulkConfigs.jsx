@@ -321,6 +321,7 @@ export function createAllocationsBulkConfig({ allocationsAPI, onComplete }) {
         icon: <Edit3 className="h-4 w-4" />,
         description: 'Update status for multiple allocations at once with optional notes.',
         canApply: () => true,
+        runOnce: true,
         fields: [
           {
             key: 'status',
@@ -335,11 +336,13 @@ export function createAllocationsBulkConfig({ allocationsAPI, onComplete }) {
             ],
           },
         ],
-        run: async (item, config) => {
+        run: async (items, config) => {
+          const ids = items.map(item => item._id);
           const updates = {
             status: config.status,
           };
-          return allocationsAPI.update(item._id, updates);
+          await allocationsAPI.bulkUpdate(ids, updates);
+          return Promise.resolve();
         },
         onComplete,
       },
@@ -352,16 +355,21 @@ export function createAllocationsBulkConfig({ allocationsAPI, onComplete }) {
         canApply: () => true,
         runOnce: true,
         run: async (items) => {
-          const ids = items.map(item => item._id);
-          const response = await allocationsAPI.bulkExport(ids);
-          const url = URL.createObjectURL(response.data);
-          const link = document.createElement('a');
-          link.href = url;
-          link.download = `allocations-export-${new Date().toISOString().split('T')[0]}.csv`;
-          link.click();
-          URL.revokeObjectURL(url);
-          // Return success for all items
-          return Promise.resolve();
+          try {
+            const ids = items.map(item => item._id);
+            const response = await allocationsAPI.bulkExport(ids);
+            const url = URL.createObjectURL(response.data);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `allocations-export-${new Date().toISOString().split('T')[0]}.csv`;
+            link.click();
+            URL.revokeObjectURL(url);
+            // Return success for all items
+            return Promise.resolve();
+          } catch (error) {
+            // Propagate error to bulk panel
+            throw new Error(error.response?.data?.msg || error.message || 'Export failed');
+          }
         },
         onComplete,
       },

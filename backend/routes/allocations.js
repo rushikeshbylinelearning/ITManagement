@@ -598,6 +598,8 @@ router.post('/bulk-delete', auth, adminOrManager, asyncHandler(async (req, res) 
     errors: [],
   };
 
+  const transactions = [];
+
   for (const id of ids) {
     try {
       const allocation = await Allocation.findById(id);
@@ -614,8 +616,8 @@ router.post('/bulk-delete', auth, adminOrManager, asyncHandler(async (req, res) 
 
       await allocation.deleteOne();
       
-      // Create audit transaction
-      await AssetTransaction.create({
+      // Collect transaction for batch insert
+      transactions.push({
         action: 'allocation_deleted',
         allocation: allocation._id,
         previousValue: { status: allocation.status },
@@ -628,6 +630,11 @@ router.post('/bulk-delete', auth, adminOrManager, asyncHandler(async (req, res) 
     } catch (error) {
       result.errors.push({ id, message: error.message });
     }
+  }
+
+  // Batch insert all transactions
+  if (transactions.length > 0) {
+    await AssetTransaction.insertMany(transactions);
   }
 
   res.json(result);
@@ -672,6 +679,8 @@ router.put('/bulk-update', auth, adminOrManager, asyncHandler(async (req, res) =
     errors: [],
   };
 
+  const transactions = [];
+
   for (const id of ids) {
     try {
       const allocation = await Allocation.findById(id);
@@ -692,8 +701,8 @@ router.put('/bulk-update', auth, adminOrManager, asyncHandler(async (req, res) =
 
       await allocation.save();
 
-      // Create audit transaction
-      await AssetTransaction.create({
+      // Collect transaction for batch insert
+      transactions.push({
         action: 'allocation_updated',
         allocation: allocation._id,
         previousValue,
@@ -708,9 +717,18 @@ router.put('/bulk-update', auth, adminOrManager, asyncHandler(async (req, res) =
     }
   }
 
+  // Batch insert all transactions
+  if (transactions.length > 0) {
+    await AssetTransaction.insertMany(transactions);
+  }
+
   res.json(result);
 }));
 
+// Bulk export endpoint: provides basic allocation fields for user-selected items
+// This is separate from GET /export which uses allocationReportService for comprehensive
+// reports with full IT System details, components, accessories, and software installations.
+// Bulk export is designed for quick, lightweight exports of specific selected allocations.
 router.post('/bulk-export', auth, adminOrManager, asyncHandler(async (req, res) => {
   const { ids } = req.body;
   
@@ -733,7 +751,7 @@ router.post('/bulk-export', auth, adminOrManager, asyncHandler(async (req, res) 
     });
   }
 
-  // Prepare data for CSV
+  // Prepare data for CSV with basic allocation fields
   const csvData = allocations.map(allocation => ({
     'Allocation ID': allocation.allocationId || allocation._id,
     'Item Type': allocation.itemType,
