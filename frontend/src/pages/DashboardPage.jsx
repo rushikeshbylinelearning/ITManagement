@@ -12,7 +12,6 @@ import {
 import {
   Package,
   Users,
-  TrendingUp,
   AlertCircle,
   CheckCircle2,
   Clock,
@@ -87,7 +86,8 @@ export function DashboardPage() {
     );
   }
 
-  const statCards = [
+  // Section 1: Primary metrics
+  const primaryMetrics = [
     {
       title: 'Total Systems',
       value: stats?.systems?.total || 0,
@@ -101,7 +101,7 @@ export function DashboardPage() {
       value: stats?.allocations?.total || 0,
       icon: ArrowLeftRight,
       color: 'success',
-      description: `${stats?.allocations?.active || 0} active, ${stats?.allocations?.overdue || 0} overdue`,
+      description: `${stats?.allocations?.active || 0} active`,
       onClick: () => navigate('/allocations'),
     },
     {
@@ -119,28 +119,31 @@ export function DashboardPage() {
             value: stats?.users?.active || 0,
             icon: Users,
             color: 'info',
-            description: `${stats?.users?.total || 0} total users`,
+            description: `${stats?.users?.total || 0} total (staff only)`,
             onClick: () => navigate('/users'),
           },
         ]
       : []),
   ];
 
-  // Build inventory breakdown cards from stats.inventory.breakdown
+  // Section 2: Inventory breakdown
   const inventoryBreakdown = stats?.inventory?.breakdown || {};
-  const inventoryCards = [];
-
-  // Map known device types to icons
   const deviceTypeMap = {
     keyboard: { icon: Keyboard, label: 'Keyboards' },
+    keyboards: { icon: Keyboard, label: 'Keyboards' },
     mouse: { icon: Mouse, label: 'Mice' },
+    mice: { icon: Mouse, label: 'Mice' },
     monitor: { icon: Monitor, label: 'Monitors' },
+    monitors: { icon: Monitor, label: 'Monitors' },
     headphone: { icon: Headphones, label: 'Headsets' },
     headphones: { icon: Headphones, label: 'Headsets' },
+    headset: { icon: Headphones, label: 'Headsets' },
+    headsets: { icon: Headphones, label: 'Headsets' },
     cable: { icon: Cable, label: 'Cables' },
     cables: { icon: Cable, label: 'Cables' },
   };
 
+  const inventoryCards = [];
   let otherCount = 0;
 
   Object.entries(inventoryBreakdown).forEach(([key, count]) => {
@@ -150,34 +153,36 @@ export function DashboardPage() {
         title: deviceTypeMap[lowerKey].label,
         value: count,
         icon: deviceTypeMap[lowerKey].icon,
-        color: 'primary',
-        onClick: () => navigate('/inventory'),
       });
     } else {
       otherCount += count;
     }
   });
 
-  // Add "Other Inventory" card if there are unmapped items
   if (otherCount > 0) {
     inventoryCards.push({
-      title: 'Other Inventory',
+      title: 'Other',
       value: otherCount,
       icon: Package,
-      color: 'primary',
-      onClick: () => navigate('/inventory'),
     });
   }
 
-  const activityItems = [
+  // Section 3: Allocation status
+  const allocationStatusCards = [
     {
-      label: 'Pending Allocations',
+      label: 'Active',
+      value: stats?.allocations?.active || 0,
+      icon: Activity,
+      color: 'success',
+    },
+    {
+      label: 'Pending',
       value: stats?.allocations?.pending || 0,
       icon: Clock,
       color: 'warning',
     },
     {
-      label: 'Overdue Allocations',
+      label: 'Overdue',
       value: stats?.allocations?.overdue || 0,
       icon: AlertCircle,
       color: 'danger',
@@ -192,33 +197,29 @@ export function DashboardPage() {
 
   return (
     <PageLayout title="Dashboard" subtitle={`Welcome back, ${user?.fullName || 'User'}`}>
-      <div className="space-y-4">
-        {/* Main stats row */}
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-4">
-          {statCards.map((stat) => {
-            const Icon = stat.icon;
+      <div className="space-y-6">
+        {/* Section 1: Primary metrics */}
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          {primaryMetrics.map((metric) => {
+            const Icon = metric.icon;
             return (
               <Card
-                key={stat.title}
+                key={metric.title}
                 padding={false}
-                className="cursor-pointer transition-shadow hover:shadow-card-hover"
-                onClick={stat.onClick}
+                className="cursor-pointer transition-all hover:shadow-md"
+                onClick={metric.onClick}
               >
-                <CardContent className="p-3 sm:p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-medium text-charcoal-500 sm:text-sm">
-                        {stat.title}
+                <CardContent className="p-4 sm:p-5">
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <p className="text-sm font-medium text-charcoal-600">{metric.title}</p>
+                      <p className="mt-2 text-2xl font-bold text-charcoal-900 sm:text-3xl">
+                        {metric.value}
                       </p>
-                      <p className="mt-1 text-xl font-semibold text-charcoal-800 sm:text-2xl">
-                        {stat.value}
-                      </p>
-                      <p className="mt-0.5 truncate text-xs text-charcoal-500">
-                        {stat.description}
-                      </p>
+                      <p className="mt-1 text-xs text-charcoal-500">{metric.description}</p>
                     </div>
-                    <div className={`rounded-md p-2 ${iconStyles[stat.color]}`}>
-                      <Icon className="h-4 w-4" />
+                    <div className={`rounded-lg p-3 ${iconStyles[metric.color]}`}>
+                      <Icon className="h-5 w-5" />
                     </div>
                   </div>
                 </CardContent>
@@ -227,29 +228,31 @@ export function DashboardPage() {
           })}
         </div>
 
-        {/* Inventory breakdown row */}
+        {/* Section 2: Inventory breakdown */}
         {inventoryCards.length > 0 && (
           <div>
-            <h3 className="mb-2 text-sm font-medium text-charcoal-600">Inventory Breakdown</h3>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
-              {inventoryCards.map((card) => {
+            <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-charcoal-600">
+              Inventory Breakdown
+            </h3>
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+              {inventoryCards.map((card, index) => {
                 const Icon = card.icon;
                 return (
                   <Card
-                    key={card.title}
+                    key={`${card.title}-${index}`}
                     padding={false}
-                    className="cursor-pointer transition-shadow hover:shadow-card-hover"
-                    onClick={card.onClick}
+                    className="cursor-pointer transition-all hover:shadow-md"
+                    onClick={() => navigate('/inventory')}
                   >
                     <CardContent className="flex items-center gap-3 p-3 sm:p-4">
-                      <div className={`rounded-md p-2 ${iconStyles[card.color]}`}>
-                        <Icon className="h-4 w-4" />
+                      <div className={`rounded-lg p-2 ${iconStyles.primary}`}>
+                        <Icon className="h-5 w-5" />
                       </div>
-                      <div className="min-w-0">
+                      <div>
                         <p className="text-xl font-semibold text-charcoal-800 sm:text-2xl">
                           {card.value}
                         </p>
-                        <p className="truncate text-xs text-charcoal-500">{card.title}</p>
+                        <p className="text-xs text-charcoal-600">{card.title}</p>
                       </div>
                     </CardContent>
                   </Card>
@@ -259,76 +262,83 @@ export function DashboardPage() {
           </div>
         )}
 
-        {/* Activity items row */}
-        <div className="grid grid-cols-3 gap-3">
-          {activityItems.map((item) => {
-            const Icon = item.icon;
-            return (
-              <Card key={item.label} padding={false}>
-                <CardContent className="flex items-center gap-3 p-3 sm:p-4">
-                  <div className={`rounded-md p-2 ${iconStyles[item.color]}`}>
-                    <Icon className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xl font-semibold text-charcoal-800 sm:text-2xl">
-                      {item.value}
-                    </p>
-                    <p className="truncate text-xs text-charcoal-500">{item.label}</p>
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
+        {/* Section 3: Allocation status */}
+        <div>
+          <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-charcoal-600">
+            Allocation Status
+          </h3>
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            {allocationStatusCards.map((card) => {
+              const Icon = card.icon;
+              return (
+                <Card
+                  key={card.label}
+                  padding={false}
+                  className="cursor-pointer transition-all hover:shadow-md"
+                  onClick={() => navigate('/allocations')}
+                >
+                  <CardContent className="flex items-center gap-3 p-3 sm:p-4">
+                    <div className={`rounded-lg p-2 ${iconStyles[card.color]}`}>
+                      <Icon className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <p className="text-xl font-semibold text-charcoal-800 sm:text-2xl">
+                        {card.value}
+                      </p>
+                      <p className="text-xs text-charcoal-600">{card.label}</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
         </div>
 
-        {/* Recent lists side-by-side, wider on desktop */}
-        <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-          <Card padding={false}>
-            <div className="border-b border-surface-border px-4 py-3">
-              <CardTitle>Recent Allocations</CardTitle>
-            </div>
-            <CardContent className="p-3 sm:p-4">
-              {stats?.recentAllocations?.length > 0 ? (
-                <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
-                  {stats.recentAllocations.map((allocation) => (
-                    <div
-                      key={allocation._id}
-                      className="flex cursor-pointer items-start justify-between gap-2 rounded-lg bg-surface-muted/70 p-2.5 transition-colors hover:bg-surface-muted"
-                      onClick={() => navigate('/allocations')}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium text-charcoal-800">
-                          {allocation.system?.systemId || allocation.asset?.assetTag}
-                        </p>
-                        <p className="mt-0.5 truncate text-xs text-charcoal-500">
-                          Assigned to: {allocation.assignedTo?.fullName}
-                        </p>
-                      </div>
-                      <Badge
-                        variant={
-                          allocation.status === 'active'
-                            ? 'success'
-                            : allocation.status === 'pending'
-                            ? 'warning'
-                            : 'default'
-                        }
-                        size="sm"
-                      >
-                        {allocation.status}
-                      </Badge>
+        {/* Section 4: Recent allocations */}
+        <Card padding={false}>
+          <div className="border-b border-surface-border px-4 py-3 sm:px-5 sm:py-4">
+            <CardTitle>Recent Allocations</CardTitle>
+          </div>
+          <CardContent className="p-4 sm:p-5">
+            {stats?.recentAllocations?.length > 0 ? (
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                {stats.recentAllocations.map((allocation) => (
+                  <div
+                    key={allocation._id}
+                    className="flex items-center justify-between gap-3 rounded-lg border border-surface-border bg-surface-muted/30 p-3 transition-colors hover:bg-surface-muted/50"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-charcoal-800">
+                        {allocation.system?.systemId || allocation.asset?.assetTag}
+                      </p>
+                      <p className="mt-1 truncate text-xs text-charcoal-500">
+                        Assigned to: {allocation.assignedTo?.fullName}
+                      </p>
                     </div>
-                  ))}
-                </div>
-              ) : (
-                <EmptyState
-                  icon={Activity}
-                  title="No Recent Allocations"
-                  description="No allocations have been made recently"
-                />
-              )}
-            </CardContent>
-          </Card>
-        </div>
+                    <Badge
+                      variant={
+                        allocation.status === 'active'
+                          ? 'success'
+                          : allocation.status === 'pending'
+                          ? 'warning'
+                          : 'default'
+                      }
+                      size="sm"
+                    >
+                      {allocation.status}
+                    </Badge>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <EmptyState
+                icon={Activity}
+                title="No Recent Allocations"
+                description="No allocations have been made recently"
+              />
+            )}
+          </CardContent>
+        </Card>
       </div>
     </PageLayout>
   );
