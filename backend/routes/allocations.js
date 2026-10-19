@@ -616,7 +616,7 @@ router.post('/bulk-delete', auth, adminOrManager, asyncHandler(async (req, res) 
       
       // Create audit transaction
       await AssetTransaction.create({
-        action: 'status-changed',
+        action: 'allocation_deleted',
         allocation: allocation._id,
         previousValue: { status: allocation.status },
         newValue: { status: 'deleted' },
@@ -694,7 +694,7 @@ router.put('/bulk-update', auth, adminOrManager, asyncHandler(async (req, res) =
 
       // Create audit transaction
       await AssetTransaction.create({
-        action: 'status-changed',
+        action: 'allocation_updated',
         allocation: allocation._id,
         previousValue,
         newValue,

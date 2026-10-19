@@ -334,22 +334,12 @@ export function createAllocationsBulkConfig({ allocationsAPI, onComplete }) {
               { value: 'overdue', label: 'Overdue' },
             ],
           },
-          {
-            key: 'notes',
-            label: 'Notes (optional)',
-            type: 'text',
-            defaultValue: '',
-          },
         ],
         run: async (item, config) => {
-          const ids = [item._id];
           const updates = {
             status: config.status,
           };
-          if (config.notes) {
-            updates.notes = config.notes;
-          }
-          return allocationsAPI.bulkUpdate(ids, updates);
+          return allocationsAPI.update(item._id, updates);
         },
         onComplete,
       },
@@ -360,16 +350,18 @@ export function createAllocationsBulkConfig({ allocationsAPI, onComplete }) {
         icon: <FileDown className="h-4 w-4" />,
         description: 'Export selected allocations to CSV file.',
         canApply: () => true,
-        run: async (item, config, allSelectedIds) => {
-          // This action uses allSelectedIds to export all at once
-          // The framework should call this once with all IDs
-          const response = await allocationsAPI.bulkExport(allSelectedIds || [item._id]);
+        runOnce: true,
+        run: async (items) => {
+          const ids = items.map(item => item._id);
+          const response = await allocationsAPI.bulkExport(ids);
           const url = URL.createObjectURL(response.data);
           const link = document.createElement('a');
           link.href = url;
           link.download = `allocations-export-${new Date().toISOString().split('T')[0]}.csv`;
           link.click();
           URL.revokeObjectURL(url);
+          // Return success for all items
+          return Promise.resolve();
         },
         onComplete,
       },
