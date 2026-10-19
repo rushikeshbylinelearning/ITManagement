@@ -94,7 +94,7 @@ class DailyStatusService {
         Allocation.countDocuments({ ...filter, status: 'active' }),
         Allocation.countDocuments({ ...filter, status: 'overdue' }),
         Allocation.countDocuments({ ...filter, status: 'returned' }),
-        Allocation.countDocuments({ ...filter, status: 'pending' }),
+        Allocation.countDocuments({ ...filter, approvalStatus: 'pending' }),
       ]);
       
       return {
@@ -115,7 +115,7 @@ class DailyStatusService {
    */
   async getInventoryStats() {
     try {
-      // Get individual items breakdown by deviceType
+      // Get individual items breakdown by deviceType (fallback to category if deviceType is empty)
       const individualBreakdown = await InventoryItem.aggregate([
         {
           $match: {
@@ -125,7 +125,13 @@ class DailyStatusService {
         },
         {
           $group: {
-            _id: '$deviceType',
+            _id: {
+              $cond: {
+                if: { $and: [{ $ne: ['$deviceType', null] }, { $ne: ['$deviceType', ''] }] },
+                then: '$deviceType',
+                else: '$category',
+              },
+            },
             count: { $sum: 1 },
           },
         },
