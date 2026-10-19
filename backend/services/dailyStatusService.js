@@ -94,7 +94,7 @@ class DailyStatusService {
         Allocation.countDocuments({ ...filter, status: 'active' }),
         Allocation.countDocuments({ ...filter, status: 'overdue' }),
         Allocation.countDocuments({ ...filter, status: 'returned' }),
-        Allocation.countDocuments({ ...filter, approvalStatus: 'pending' }),
+        Allocation.countDocuments({ ...filter, status: 'pending' }),
       ]);
       
       return {
@@ -142,6 +142,8 @@ class DailyStatusService {
         {
           $match: {
             trackingMode: 'bulk',
+            isActive: true,
+            status: { $ne: 'discontinued' },
           },
         },
         {
