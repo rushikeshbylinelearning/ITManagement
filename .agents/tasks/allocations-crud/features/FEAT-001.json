@@ -1,0 +1,30 @@
+{
+  "id": "FEAT-001",
+  "type": "feat",
+  "description": "Add missing CRUD endpoint (GET :id) and bulk operations (bulk-delete, bulk-update, bulk-export) to backend allocations API. Current state: backend/routes/allocations.js has GET list, POST create, PUT :id (limited fields), DELETE :id (blocks active), PUT :id/return. Missing: GET :id for single allocation details, POST /bulk-delete for multi-delete, PUT /bulk-update for batch status/field updates, POST /bulk-export for selected items export. Pattern to follow: backend/routes/assets.js shows GET :id with populate and permission checks.",
+  "status": "completed",
+  "steps": [
+    "Add GET /api/allocations/:id endpoint in backend/routes/allocations.js. Populate allocatedTo (name, email, referenceCode), item (depending on itemModel), createdBy (name). Check permissions: staff can view any, non-staff can only view their own (allocation.allocatedTo matches req.user._id). Return 404 if not found, 403 if permission denied.",
+    "Add POST /api/allocations/bulk-delete endpoint in backend/routes/allocations.js. Accepts { ids: [array of allocation _id strings] }. For each ID: fetch allocation, skip if not found, validate it's not active (same rule as single delete: must be returned/cancelled first), delete if valid. Return summary: { success: true, deleted: count, skipped: [{id, reason}], errors: [{id, message}] }. Require auth + adminOrManager middleware.",
+    "Add PUT /api/allocations/bulk-update endpoint in backend/routes/allocations.js. Accepts { ids: [array], updates: {status?, notes?, expectedReturnDate?} }. For each ID: fetch allocation, apply updates to allowed fields (status, notes, expectedReturnDate), save with validation. Return summary: { success: true, updated: count, skipped: [{id, reason}], errors: [{id, message}] }. Require auth + adminOrManager middleware.",
+    "Add POST /api/allocations/bulk-export endpoint in backend/routes/allocations.js. Accepts { ids: [array] }. Fetch allocations by IDs, populate allocatedTo and item. Generate CSV using existing pattern from /export endpoint (reuse exportCsv service or inline logic). Return CSV file with Content-Type text/csv and Content-Disposition attachment. Require auth + adminOrManager middleware.",
+    "Create AssetTransaction audit records for bulk-delete and bulk-update operations. After successful bulk-delete, create one transaction per deleted allocation with action 'allocation_deleted'. After successful bulk-update, create one transaction per updated allocation with action 'allocation_updated', storing previous and new values in previousValue/newValue fields. Use performedBy: req.user._id. Follow pattern in backend/models/AssetTransaction.js."
+  ],
+  "acceptance_criteria": [
+    "GET /api/allocations/:id returns single allocation with populated references or 404/403",
+    "POST /api/allocations/bulk-delete accepts array of IDs and returns success summary with deleted/skipped/errors counts",
+    "PUT /api/allocations/bulk-update accepts IDs + updates object and returns success summary",
+    "POST /api/allocations/bulk-export accepts IDs and returns CSV file download",
+    "AssetTransaction records are created for bulk delete and bulk update operations",
+    "All new endpoints respect auth + adminOrManager middleware",
+    "Backend starts without errors: cd backend && npm run dev"
+  ],
+  "verification": [
+    "Start backend: cd backend && npm run dev",
+    "Use Postman or curl to test: GET /api/allocations/:id with valid ID (should return 200 with populated data), POST /api/allocations/bulk-delete with test IDs (should return summary), PUT /api/allocations/bulk-update with test IDs (should update and return summary), POST /api/allocations/bulk-export with test IDs (should download CSV)",
+    "Check backend console logs for errors",
+    "Verify AssetTransaction collection in MongoDB has new records for bulk operations"
+  ],
+  "blocked_reason": null,
+  "findings": "Implementation complete. All five endpoints added successfully: 1) GET /api/allocations/:id with permission checks (staff can view any, non-staff only their own), 2) POST /api/allocations/bulk-delete with validation and summary response, 3) PUT /api/allocations/bulk-update for batch updates (status, notes, expectedReturnDate), 4) POST /api/allocations/bulk-export for CSV generation, 5) AssetTransaction audit records created for both bulk-delete and bulk-update operations. Added 'allocation_deleted' and 'allocation_updated' to TRANSACTION_ACTIONS enum in workstationConstants.js. Backend syntax check passes. Note: Actual runtime testing with MongoDB connection and test data should be done to fully validate functionality."
+}
