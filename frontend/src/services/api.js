@@ -171,9 +171,10 @@ export const allocationsAPI = {
   exportReport: (params) =>
     api.get('/allocations/export', { params, responseType: 'blob' }),
   create: (data) => api.post('/allocations', data),
-  importExcel: (file) => {
+  importExcel: (file, { replace = false } = {}) => {
     const formData = new FormData();
     formData.append('file', file);
+    if (replace) formData.append('replace', 'true');
     return api.post('/allocations/import', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
       timeout: 120000,
@@ -204,6 +205,17 @@ export const uploadAPI = {
       timeout: 60000,
     });
   },
+};
+
+export const settingsAPI = {
+  getDeviceTypes: () => api.get('/settings/device-types'),
+  createDeviceType: (data) => api.post('/settings/device-types', data),
+  updateDeviceType: (id, data) => api.put(`/settings/device-types/${id}`, data),
+  deleteDeviceType: (id) => api.delete(`/settings/device-types/${id}`),
+  toggleDeviceType: (id) => api.patch(`/settings/device-types/${id}/toggle`),
+  reorderDeviceTypes: (orderArray) => api.put('/settings/device-types/reorder', { items: orderArray }),
+  getGeneralSettings: () => api.get('/settings/general'),
+  updateGeneralSettings: (data) => api.put('/settings/general', data),
 };
 
 export default api;

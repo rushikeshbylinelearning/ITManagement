@@ -1,0 +1,32 @@
+{
+  "project_type": "MERN monorepo: Express + MongoDB backend (port 5001), React 19 + Vite frontend (dev port 5174)",
+  "language": "JavaScript (Node.js backend, React JSX frontend)",
+  "build_system": "npm workspaces. Backend uses nodemon for dev. Frontend uses Vite 6 + Tailwind CSS 4.",
+  "test_framework": "Node built-in test runner (backend/tests). Run: npm test in backend/",
+  "build_command": "npm run build:frontend (frontend only; backend runs directly with node)",
+  "test_command": "cd backend && npm test",
+  "verification_instructions": "1. Start backend: cd backend && npm run dev (port 5001). 2. Start frontend: cd frontend && npm run dev (port 5174). 3. Login with test admin credentials. 4. Test each feature manually through the UI. 5. Run backend tests: cd backend && npm test",
+  "snapshot_or_generated_files": "None. No snapshot tests or committed build artifacts in this project.",
+  "environment_constraints": "MongoDB required (MONGO_URI in backend/.env). JWT_SECRET required. Frontend uses axios with withCredentials:true for cookie-based auth. Backend uses Socket.io on same server instance. Never modify git config or PM2 config without explicit permission.",
+  "contribution_requirements": "No formal AGENTS.md or CONTRIBUTING.md found. Follow existing patterns: use asyncHandler for routes, follow existing middleware patterns (auth.js, admin.js), maintain backward compatibility with existing enums. Seed scripts use standalone Node scripts in backend/scripts/. All routes under /api prefix.",
+  "key_patterns": "Auth: JWT in httpOnly cookies OR Authorization header. Middleware: auth → role check. Models: Mongoose with virtuals, indexes, timestamps. Routes: asyncHandler wraps all async routes. Frontend: AuthContext provides user/isAdmin/isManager/isStaff. PrivateRoute component guards routes. API calls via services/api.js axios instance. UI components in components/ui/. PageLayout wrapper for page headers.",
+  "relevant_files": [
+    "backend/models/User.js (role enum: user, admin, manager, technician)",
+    "backend/models/Asset.js (category enum for backward compat)",
+    "backend/middleware/auth.js (JWT verification)",
+    "backend/middleware/admin.js (adminOnly, adminOrManager, hasRole helpers)",
+    "backend/middleware/index.js (central export)",
+    "backend/routes/users.js (user CRUD, role updates)",
+    "backend/routes/assets.js (asset CRUD with category filter)",
+    "backend/server.js (route registration order matters)",
+    "backend/scripts/seedAdminUser.js (pattern for seed scripts)",
+    "frontend/src/contexts/AuthContext.jsx (isAdmin, isManager, isStaff)",
+    "frontend/src/components/PrivateRoute.jsx (requireAdmin, requireManager)",
+    "frontend/src/components/ui/Layout.jsx (sidebar nav, conditional menu items)",
+    "frontend/src/components/inventory/AssetFormModal.jsx (hardcoded DEVICE_TYPES array)",
+    "frontend/src/pages/UsersPage.jsx (edit user modal with role selector)",
+    "frontend/src/services/api.js (axios instance, API method exports)",
+    "frontend/src/App.jsx (React Router 7, PrivateRoute usage)"
+  ],
+  "directory_structure": "backend/ contains models/, routes/, middleware/, scripts/, services/, utils/. frontend/src/ contains components/ (ui/, inventory/), pages/, contexts/, services/, hooks/, bulk/. Uploads stored in backend/uploads/. No .kiro/ or workspace-level config files."
+}

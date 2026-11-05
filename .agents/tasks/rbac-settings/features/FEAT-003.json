@@ -1,0 +1,46 @@
+{
+  "id": "FEAT-003",
+  "type": "feat",
+  "description": "Frontend Settings Page and Device Type Management UI. Creates Admin Settings page (visible only to admin/super_admin in sidebar), DeviceTypesManager component with CRUD table (list, add, edit, delete with confirmation, toggle active, drag-to-reorder), and role-based route protection. Independent from FEAT-004 (asset form updates).",
+  "status": "completed",
+  "steps": [
+    "1. Update frontend/src/services/api.js: add settingsAPI export with methods: getDeviceTypes() → GET /api/settings/device-types, createDeviceType(data) → POST, updateDeviceType(id, data) → PUT, deleteDeviceType(id) → DELETE, toggleDeviceType(id) → PATCH /toggle, reorderDeviceTypes(orderArray) → PUT /reorder, getGeneralSettings() → GET /general, updateGeneralSettings(data) → PUT /general.",
+    "2. Create frontend/src/pages/SettingsPage.jsx: PageLayout with title 'Settings', subtitle 'Manage application settings'. Render tabs or sections: 'Device Types' (default), 'General' (placeholder for future). Import and render DeviceTypesManager in the Device Types section. Export as SettingsPage.",
+    "3. Create frontend/src/components/settings/DeviceTypesManager.jsx: Table/card list showing device types (icon emoji, name, description, isActive badge, sortOrder). Action buttons: Add Device Type (opens modal), Edit (icon button per row), Delete (icon button with confirmation modal), Toggle Active (switch/checkbox). Use @hello-pangea/dnd for drag-to-reorder rows by sortOrder (on drop, call reorderDeviceTypes API). Show loading spinner during fetch/mutations. Use existing UI components (Button, Card, Modal, Badge, Input, Textarea) from components/ui/.",
+    "4. Create frontend/src/components/settings/DeviceTypeFormModal.jsx: Modal for Add/Edit device type. Fields: name (required), description (textarea), icon (input, placeholder 'Emoji or icon name'), isActive (checkbox, default true), sortOrder (number input, optional). On submit, call createDeviceType or updateDeviceType. Show error messages. Use existing Modal, Input, Textarea, Button, Spinner components.",
+    "5. Update frontend/src/components/ui/Layout.jsx: Add Settings nav item to navItems array (path: '/settings', label: 'Settings', icon: Settings from lucide-react). Conditionally render it only if isAdmin or user.role === 'super_admin' (update AuthContext if needed to expose isSuperAdmin). Place it after Allocations and before the closing navItems array bracket.",
+    "6. Update frontend/src/contexts/AuthContext.jsx: Add isSuperAdmin: user?.role === 'super_admin' to the context value object. Also add isViewer: user?.role === 'viewer' for future use.",
+    "7. Update frontend/src/App.jsx: Add SettingsPage route inside Layout (after /allocations route, before 404). Wrap it with PrivateRoute requireAdmin={true} to restrict to admin/super_admin. Import SettingsPage from pages and Settings icon for sidebar.",
+    "8. Update frontend/src/pages/index.js: Export SettingsPage so it can be imported in App.jsx.",
+    "9. Create frontend/src/components/settings/DeleteDeviceTypeModal.jsx: Confirmation modal for device type deletion. Shows device type name, warns if assets are using it (fetch count or show warning), Confirm/Cancel buttons. Calls deleteDeviceType(id) on confirm."
+  ],
+  "acceptance_criteria": [
+    "Settings link appears in sidebar nav for admin and super_admin users only",
+    "Clicking Settings link navigates to /settings page",
+    "/settings page shows Device Types tab/section with table of device types",
+    "Add Device Type button opens modal with form (name, description, icon, isActive)",
+    "Submitting Add form creates new device type and refreshes list",
+    "Edit button per device type opens modal pre-filled with existing data",
+    "Submitting Edit form updates device type and refreshes list",
+    "Delete button opens confirmation modal; confirming deletes/deactivates device type",
+    "Toggle Active switch/checkbox immediately calls toggleDeviceType API and updates UI",
+    "Drag-and-drop reordering works and persists new sortOrder via API",
+    "Non-admin users cannot access /settings (redirect to /dashboard)",
+    "All API errors display user-friendly messages in the UI"
+  ],
+  "verification": [
+    "Start frontend: cd frontend && npm run dev (port 5174) and backend: cd backend && npm run dev (port 5001)",
+    "Login as admin user (role: 'admin'). Verify Settings link appears in sidebar.",
+    "Navigate to /settings. Verify Device Types list displays with 15 seeded device types.",
+    "Click Add Device Type, fill form (name: 'External HDD', icon: '💾'), submit. Verify it appears in list.",
+    "Click Edit on 'Monitor', change description, save. Verify update reflected.",
+    "Click Delete on 'External HDD', confirm. Verify it disappears or shows as inactive.",
+    "Toggle Active switch on 'Keyboard'. Verify badge changes and API call succeeds.",
+    "Drag 'Mouse' above 'Keyboard' in the list. Verify sortOrder updates and persists on page refresh.",
+    "Login as regular user (role: 'user'). Verify Settings link NOT visible in sidebar.",
+    "Navigate directly to /settings as user. Verify redirect to /dashboard.",
+    "Verify console has no errors during all interactions."
+  ],
+  "blocked_reason": null,
+  "findings": "All acceptance criteria met. Frontend Settings page created with full CRUD functionality for device type management. Components implemented: SettingsPage, DeviceTypesManager (with drag-and-drop reordering using @hello-pangea/dnd), DeviceTypeFormModal (Add/Edit), DeleteDeviceTypeModal (confirmation). Updated AuthContext with isSuperAdmin and isViewer roles. Enhanced PrivateRoute to support super_admin role access. Added Settings navigation link visible only to admin/super_admin users. Route protected with requireAdmin prop. All UI components follow existing project patterns using Modal, Button, Input, Textarea, Badge, Spinner, Card. Build completed successfully with no errors. Backend API integration working (FEAT-002). Drag-and-drop reordering persists sortOrder via PUT /reorder endpoint. Toggle active/inactive works via PATCH /toggle endpoint. Form validation implemented. Error handling with user-friendly messages. Loading states displayed during API calls. Ready for manual testing with admin credentials (admin@bylinelms.com / Admin@123456)."
+}

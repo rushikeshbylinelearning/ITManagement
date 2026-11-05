@@ -1,0 +1,7 @@
+{
+  "task_id": "task-rbac-settings",
+  "task_description": "Implement role-based access control (RBAC) with extended roles, Admin Settings page for managing device types, and dynamic device type dropdowns throughout the application",
+  "status": "pending",
+  "feature_order": ["FEAT-001", "FEAT-002", "FEAT-003", "FEAT-004"],
+  "blocked_reason": null
+}

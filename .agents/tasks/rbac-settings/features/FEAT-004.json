@@ -1,0 +1,44 @@
+{
+  "id": "FEAT-004",
+  "type": "feat",
+  "description": "Dynamic Device Type Dropdowns and Role Management UI. Replaces hardcoded DEVICE_TYPES array in AssetFormModal with dynamic fetch from /api/settings/device-types. Adds role selector to User Management page (UsersPage.jsx EditUserModal) with all 6 roles including super_admin and viewer. Ensures full RBAC UI integration.",
+  "status": "pending",
+  "steps": [
+    "1. Update frontend/src/components/inventory/AssetFormModal.jsx: Remove hardcoded DEVICE_TYPES array at the top. Add useEffect to fetch device types on mount: const [deviceTypes, setDeviceTypes] = useState([]); useEffect(() => { settingsAPI.getDeviceTypes().then(res => setDeviceTypes(res.data.deviceTypes || [])).catch(err => console.error(err)); }, []). Update Device Type <Select> to map over deviceTypes array: deviceTypes.map(dt => <option key={dt._id} value={dt._id}>{dt.icon} {dt.name}</option>). Store dt._id in formData.deviceType. On submit, send deviceType field to inventoryAPI.create/update.",
+    "2. Update frontend/src/components/inventory/AssetFormModal.jsx: Adjust payload construction in handleSubmit. If formData.deviceType is an ObjectId string (from dropdown), send it as deviceType field. Keep category field for backward compat (set to formData.deviceType name or existing category logic). Ensure both category and deviceType are sent so backend can handle migration.",
+    "3. Update frontend/src/pages/UsersPage.jsx EditUserModal: Change role <Select> options from ['user', 'manager', 'admin'] to ['viewer', 'user', 'technician', 'manager', 'admin', 'super_admin']. Display labels: Viewer, User, Technician, Manager, Admin, Super Admin. Ensure value matches User.role enum exactly. Only super_admin users should be able to assign super_admin role (add conditional rendering or disable option if !isSuperAdmin). For now, allow admin to assign all roles except super_admin (super_admin can assign all including super_admin).",
+    "4. Update frontend/src/contexts/AuthContext.jsx: Ensure isSuperAdmin is exported (added in FEAT-003). Update isStaff to include all roles except viewer: isStaff: ['admin', 'manager', 'technician', 'super_admin'].includes(user?.role). Update isManager to include super_admin: isManager: ['manager', 'admin', 'super_admin'].includes(user?.role). Update isAdmin to include super_admin: isAdmin: ['admin', 'super_admin'].includes(user?.role).",
+    "5. Test role hierarchy in frontend: Ensure viewer role users can login but have read-only access (PrivateRoute does not block them, but they should see limited UI). Ensure super_admin sees all features. Ensure technician role is treated as staff (can see all workstations/allocations but cannot manage users).",
+    "6. Update frontend/src/components/PrivateRoute.jsx: Add support for requireStaff prop (optional boolean). If requireStaff=true, redirect non-staff users to /dashboard. Use isStaff from AuthContext. This allows routes like /workstations (all) to restrict viewer access if needed in the future.",
+    "7. Update frontend/src/pages/InventoryPage.jsx (and HRInventoryPage, RoboticsInventoryPage if they use AssetFormModal or similar): Verify AssetFormModal integration works with dynamic device types. No code changes needed if AssetFormModal is self-contained, but test opening Add/Edit asset modals and verify dropdown populates.",
+    "8. Update backend/routes/users.js PUT /:id endpoint: Allow role updates to include 'super_admin' and 'viewer'. Ensure only super_admin can assign super_admin role (add check: if (req.body.role === 'super_admin' && req.user.role !== 'super_admin') return 403). Existing adminOnly middleware allows admin and super_admin, so this additional check is needed inside the route handler."
+  ],
+  "acceptance_criteria": [
+    "AssetFormModal Device Type dropdown is populated dynamically from API (no hardcoded array)",
+    "Device Type dropdown shows icon emoji + name for each active device type",
+    "Creating/editing an asset sends deviceType ObjectId to backend and associates asset with DeviceType",
+    "EditUserModal in UsersPage shows all 6 roles: viewer, user, technician, manager, admin, super_admin",
+    "Only super_admin users can assign super_admin role to other users (403 error otherwise)",
+    "Admin users can assign all roles except super_admin",
+    "AuthContext isStaff excludes viewer, includes technician/manager/admin/super_admin",
+    "AuthContext isManager includes manager/admin/super_admin",
+    "AuthContext isAdmin includes admin/super_admin",
+    "Viewer role users can login but cannot access manager/admin features",
+    "Technician role users can access workstations and allocations (staff features) but not user management",
+    "PrivateRoute supports requireStaff prop for future use"
+  ],
+  "verification": [
+    "Start backend and frontend (cd backend && npm run dev; cd frontend && npm run dev)",
+    "Login as admin. Navigate to Inventory. Click Add Asset. Verify Device Type dropdown shows dynamic list with emojis (Monitor 🖥️, Keyboard ⌨️, etc.).",
+    "Select 'Laptop 💻' from dropdown, fill required fields, submit. Verify asset created with deviceTypeRef in MongoDB.",
+    "Navigate to Users page. Click Edit on a user. Verify Role dropdown shows 6 options: Viewer, User, Technician, Manager, Admin, Super Admin.",
+    "As admin, try to change user role to Super Admin. Verify 403 error or option disabled (depending on implementation).",
+    "Login as super_admin user (create one via MongoDB or seed script if needed). Edit a user, assign Super Admin role. Verify success.",
+    "Login as technician user. Verify sidebar shows Workstations and Allocations. Verify Users link NOT visible.",
+    "Login as viewer user. Verify limited features (no Add/Edit buttons, read-only). Verify cannot access /users (redirect to /dashboard).",
+    "Edit an existing asset (created before FEAT-004). Verify Device Type dropdown populates and allows changing device type.",
+    "Verify backward compatibility: assets with only category field (no deviceTypeRef) still display and edit correctly."
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}
