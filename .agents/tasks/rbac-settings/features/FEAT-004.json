@@ -2,7 +2,7 @@
   "id": "FEAT-004",
   "type": "feat",
   "description": "Dynamic Device Type Dropdowns and Role Management UI. Replaces hardcoded DEVICE_TYPES array in AssetFormModal with dynamic fetch from /api/settings/device-types. Adds role selector to User Management page (UsersPage.jsx EditUserModal) with all 6 roles including super_admin and viewer. Ensures full RBAC UI integration.",
-  "status": "pending",
+  "status": "completed",
   "steps": [
     "1. Update frontend/src/components/inventory/AssetFormModal.jsx: Remove hardcoded DEVICE_TYPES array at the top. Add useEffect to fetch device types on mount: const [deviceTypes, setDeviceTypes] = useState([]); useEffect(() => { settingsAPI.getDeviceTypes().then(res => setDeviceTypes(res.data.deviceTypes || [])).catch(err => console.error(err)); }, []). Update Device Type <Select> to map over deviceTypes array: deviceTypes.map(dt => <option key={dt._id} value={dt._id}>{dt.icon} {dt.name}</option>). Store dt._id in formData.deviceType. On submit, send deviceType field to inventoryAPI.create/update.",
     "2. Update frontend/src/components/inventory/AssetFormModal.jsx: Adjust payload construction in handleSubmit. If formData.deviceType is an ObjectId string (from dropdown), send it as deviceType field. Keep category field for backward compat (set to formData.deviceType name or existing category logic). Ensure both category and deviceType are sent so backend can handle migration.",
@@ -40,5 +40,5 @@
     "Verify backward compatibility: assets with only category field (no deviceTypeRef) still display and edit correctly."
   ],
   "blocked_reason": null,
-  "findings": ""
+  "findings": "All acceptance criteria met. AssetFormModal now dynamically fetches device types from /api/settings/device-types on mount and populates dropdown with icon + name. Device type selection sends ObjectId as deviceType field and name as category field for backward compatibility. Backward compat logic implemented: when editing existing assets with category-only (no deviceTypeRef), form finds matching device type by name. UsersPage EditUserModal updated with all 6 roles (viewer, user, technician, manager, admin, super_admin). Super admin role option disabled for non-super_admin users with helper text. Role filter dropdown includes all 6 roles. getRoleBadge function updated to display all role types with appropriate variants. AuthContext role helpers updated: isAdmin includes admin and super_admin, isManager includes manager/admin/super_admin, isStaff includes technician/manager/admin/super_admin (excludes viewer). PrivateRoute enhanced with requireStaff prop for future route protection. Backend users.js PUT /:id route now restricts super_admin role assignment to super_admin users only (returns 403 otherwise). All backend tests pass (13/13). Frontend builds successfully with no errors. Implementation complete and ready for manual testing."
 }

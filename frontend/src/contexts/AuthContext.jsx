@@ -111,10 +111,10 @@ export function AuthProvider({ children }) {
     logout,
     updateProfile,
     isAuthenticated: !!user,
-    isAdmin: user?.role === 'admin',
+    isAdmin: ['admin', 'super_admin'].includes(user?.role),
     isSuperAdmin: user?.role === 'super_admin',
-    isManager: user?.role === 'manager' || user?.role === 'admin',
-    isStaff: ['admin', 'manager', 'technician'].includes(user?.role),
+    isManager: ['manager', 'admin', 'super_admin'].includes(user?.role),
+    isStaff: ['admin', 'manager', 'technician', 'super_admin'].includes(user?.role),
     isViewer: user?.role === 'viewer',
   };
 

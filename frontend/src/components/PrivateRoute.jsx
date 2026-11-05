@@ -5,10 +5,10 @@ import { PageSpinner } from '@/components/ui';
 /**
  * PrivateRoute wrapper component
  * Protects routes that require authentication
- * Optionally checks for admin or manager roles
+ * Optionally checks for admin, manager, or staff roles
  */
-export function PrivateRoute({ children, requireAdmin = false, requireManager = false }) {
-  const { user, loading, isAdmin, isSuperAdmin, isManager } = useAuth();
+export function PrivateRoute({ children, requireAdmin = false, requireManager = false, requireStaff = false }) {
+  const { user, loading, isAdmin, isSuperAdmin, isManager, isStaff } = useAuth();
 
   if (loading) {
     return <PageSpinner />;
@@ -23,6 +23,10 @@ export function PrivateRoute({ children, requireAdmin = false, requireManager = 
   }
 
   if (requireManager && !isManager) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  if (requireStaff && !isStaff) {
     return <Navigate to="/dashboard" replace />;
   }
 
