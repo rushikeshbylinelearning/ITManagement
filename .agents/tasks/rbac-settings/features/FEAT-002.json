@@ -1,0 +1,40 @@
+{
+  "id": "FEAT-002",
+  "type": "feat",
+  "description": "Backend Settings API: Create /api/settings routes for device type CRUD (admin+ access) and general settings (super_admin only). Extends Asset API to support deviceType query filtering. This feature provides the HTTP layer for the Admin Settings UI and enables filtering assets by dynamic device types.",
+  "status": "completed",
+  "steps": [
+    "1. Create backend/routes/settings.js with GET /api/settings/device-types (auth middleware only, returns all active device types sorted by sortOrder), POST /api/settings/device-types (requireRoleLevel(4) = admin+, creates new device type with validation), PUT /api/settings/device-types/:id (admin+, updates name/description/icon/isActive/sortOrder), DELETE /api/settings/device-types/:id (admin+, soft delete by setting isActive=false OR hard delete if no assets reference it), PATCH /api/settings/device-types/:id/toggle (admin+, toggles isActive), PUT /api/settings/device-types/reorder (admin+, accepts array of {id, sortOrder} and bulk updates). Use asyncHandler for all routes.",
+    "2. Add GET /api/settings/general (admin+, returns app-level settings placeholder object {appName, maintenanceMode, etc.}) and PUT /api/settings/general (requireRole('super_admin'), updates general settings). For now, return hardcoded {appName: 'Byline IT Management', version: '2.0.0', maintenanceMode: false} from GET since no GeneralSettings model exists yet. PUT can be a no-op or store in a singleton doc if time permits.",
+    "3. Register settings routes in backend/server.js AFTER protected business routes section (after /api/announcements, before error handlers). Add line: app.use('/api/settings', require('./routes/settings'));",
+    "4. Update backend/routes/assets.js GET /api/assets endpoint: add deviceType query param support. If deviceType query param is present, filter by asset.deviceTypeRef === deviceType (ObjectId). Maintain backward compatibility: if deviceType not provided, existing category filter still works.",
+    "5. Update assetsAPI in backend/routes/assets.js: when creating/updating an asset, if req.body.deviceType (ObjectId string) is provided, set asset.deviceTypeRef = deviceType. If req.body.category is provided (old way), keep it for backward compat. Populate deviceTypeRef in GET responses (populate('deviceTypeRef', 'name icon'))."
+  ],
+  "acceptance_criteria": [
+    "GET /api/settings/device-types returns array of active device types (auth required)",
+    "POST /api/settings/device-types creates new device type (admin+ only, 403 for others)",
+    "PUT /api/settings/device-types/:id updates device type fields (admin+ only)",
+    "DELETE /api/settings/device-types/:id removes or deactivates device type (admin+ only)",
+    "PATCH /api/settings/device-types/:id/toggle flips isActive (admin+ only)",
+    "PUT /api/settings/device-types/reorder bulk updates sortOrder (admin+ only)",
+    "GET /api/settings/general returns hardcoded settings object (admin+ only)",
+    "PUT /api/settings/general requires super_admin role (403 for admin/manager)",
+    "GET /api/assets?deviceType=<id> filters by deviceTypeRef",
+    "POST /api/assets accepts deviceType field and populates deviceTypeRef",
+    "GET /api/assets/:id response includes populated deviceTypeRef with name and icon"
+  ],
+  "verification": [
+    "Start backend: cd backend && npm run dev",
+    "curl -H 'Authorization: Bearer <admin-token>' http://localhost:5001/api/settings/device-types — returns device types array",
+    "curl -X POST with admin token to create a device type 'Test Device' — returns 201",
+    "curl -X PUT with admin token to update device type — returns success",
+    "curl -X DELETE with admin token to delete device type — returns success",
+    "curl with user token (not admin) to POST device type — returns 403",
+    "curl GET /api/settings/general with admin token — returns {appName, version, maintenanceMode}",
+    "curl PUT /api/settings/general with admin token — returns 403 (only super_admin allowed)",
+    "curl GET /api/assets?deviceType=<valid-id> — returns filtered assets",
+    "Verify existing assets (category-only) still return in GET /api/assets without deviceType filter"
+  ],
+  "blocked_reason": null,
+  "findings": "All acceptance criteria met. Created backend/routes/settings.js with 8 routes: GET/POST/PUT/DELETE/PATCH device-types endpoints with admin+ (requireRoleLevel(4)) access control, bulk reorder endpoint, and GET/PUT general settings endpoints (super_admin only for PUT). Device type DELETE implements smart deletion: soft delete (isActive=false) if assets reference it, hard delete otherwise. Extended backend/routes/assets.js to support deviceType query parameter filtering, populate deviceTypeRef in all GET responses, and accept deviceType field in POST/PUT requests for backward compatibility with existing category field. Registered settings routes in server.js after announcements. All routes use asyncHandler wrapper and follow existing patterns. All existing tests pass (13/13)."
+}
