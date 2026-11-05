@@ -1,0 +1,33 @@
+{
+  "id": "FEAT-001",
+  "type": "feat",
+  "description": "Backend foundation: DeviceType model, RBAC middleware with role hierarchy (super_admin > admin > manager > technician > user > viewer), User model role enum extension, and device types seed script. This feature establishes the core RBAC system and device type management infrastructure that all other features depend on.",
+  "status": "completed",
+  "steps": [
+    "1. Create backend/models/DeviceType.js with schema: name (String, required, unique, trim), description (String), icon (String, stores emoji or icon name), isActive (Boolean, default true), sortOrder (Number, default 0, indexed), timestamps. Include indexes on name, isActive, and sortOrder. Add static method to get active types sorted by sortOrder.",
+    "2. Extend backend/models/User.js role enum from ['user', 'admin', 'manager', 'technician'] to ['user', 'admin', 'manager', 'technician', 'super_admin', 'viewer']. Keep default 'user'. Add index on role if not present.",
+    "3. Create backend/middleware/rbac.js with role hierarchy map (super_admin=5, admin=4, manager=3, technician=2, user=1, viewer=0) and helpers: getRoleLevel(role), hasRoleLevel(user, minLevel), requireRole(...roles) middleware factory (returns 403 if user.role not in roles), requireRoleLevel(minLevel) middleware factory. Export all helpers.",
+    "4. Update backend/middleware/index.js to import and export all RBAC helpers from rbac.js (requireRole, requireRoleLevel, getRoleLevel, hasRoleLevel).",
+    "5. Create backend/scripts/seedDeviceTypes.js following seedAdminUser.js pattern. Seed 15 device types: Monitor (🖥️, sortOrder 1), Keyboard (⌨️, 2), Mouse (🖱️, 3), Laptop (💻, 4), Desktop PC (🖥️, 5), Printer (🖨️, 6), Scanner (📠, 7), Network Equipment (🌐, 8), Server (🗄️, 9), Tablet (📱, 10), Mobile Phone (📱, 11), Webcam (📷, 12), Headset (🎧, 13), Docking Station (🔌, 14), UPS (🔋, 15). Each with isActive=true. Add script to backend/package.json as 'seed:device-types'.",
+    "6. Extend backend/models/Asset.js: keep existing category enum for backward compatibility, add deviceTypeRef field (type: ObjectId, ref: 'DeviceType', optional, sparse index). Do NOT make it required; existing assets continue working with category only."
+  ],
+  "acceptance_criteria": [
+    "DeviceType model exists with all specified fields and indexes",
+    "User.role enum includes all 6 roles (user, admin, manager, technician, super_admin, viewer)",
+    "RBAC middleware exports requireRole and requireRoleLevel factories that return 403 for unauthorized roles",
+    "backend/middleware/index.js exports RBAC helpers",
+    "Running 'npm run seed:device-types' in backend/ successfully seeds 15 device types with emojis and sortOrder",
+    "Asset model has deviceTypeRef field (ObjectId, ref DeviceType, optional)",
+    "Existing Asset documents (with category only) remain valid and queryable"
+  ],
+  "verification": [
+    "cd backend && npm run seed:device-types — confirms 15 device types created in MongoDB",
+    "cd backend && npm test — existing tests still pass",
+    "Start backend (cd backend && npm run dev) and verify no errors on startup",
+    "Query MongoDB: db.devicetypes.find().sort({sortOrder:1}) returns 15 docs with emojis",
+    "Query MongoDB: db.users.findOne() and confirm role enum accepts 'super_admin' and 'viewer'",
+    "Query MongoDB: db.assets.findOne() and confirm existing assets still load (category field intact)"
+  ],
+  "blocked_reason": null,
+  "findings": "All acceptance criteria met. DeviceType model created with 15 device types seeded successfully. User.role enum extended to include super_admin and viewer. RBAC middleware implemented with role hierarchy (super_admin=5, admin=4, manager=3, technician=2, user=1, viewer=0). Asset model extended with optional deviceTypeRef field maintaining backward compatibility with existing category enum. All existing tests pass. No breaking changes to existing functionality."
+}

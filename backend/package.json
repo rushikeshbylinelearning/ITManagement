@@ -1,0 +1,56 @@
+{
+  "name": "byline-it-backend",
+  "version": "2.0.0",
+  "description": "Backend API for Byline IT Management System",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "nodemon server.js",
+    "seed": "node scripts/seed.js",
+    "seed:admin": "node scripts/seedAdminUser.js",
+    "seed:users": "node scripts/seedMultipleUsers.js",
+    "seed:device-types": "node scripts/seedDeviceTypes.js",
+    "db:delete": "node scripts/deleteAllData.js",
+    "db:drop": "node scripts/dropAllCollections.js",
+    "test": "node --test tests/workstationHelpers.test.js tests/workstationConflicts.test.js",
+    "migrate:workstations": "node scripts/migrateWorkstationKits.js"
+  },
+  "keywords": ["express", "mongodb", "jwt", "socket.io"],
+  "author": "Byline LMS",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "express": "^4.18.2",
+    "mongoose": "^7.6.3",
+    "socket.io": "^4.7.2",
+    "jsonwebtoken": "^9.0.2",
+    "express-jwt": "^8.4.1",
+    "jwks-rsa": "^3.1.0",
+    "bcryptjs": "^2.4.3",
+    "multer": "^1.4.5-lts.1",
+    "qrcode": "^1.5.3",
+    "helmet": "^7.0.0",
+    "express-mongo-sanitize": "^2.2.0",
+    "hpp": "^0.2.3",
+    "express-rate-limit": "^7.0.1",
+    "compression": "^1.7.4",
+    "morgan": "^1.10.0",
+    "cors": "^2.8.5",
+    "cookie-parser": "^1.4.6",
+    "csv-parser": "^3.0.0",
+    "csv-stringify": "^6.4.4",
+    "csvtojson": "^2.0.10",
+    "json2csv": "^6.0.0-alpha.2",
+    "xlsx": "^0.18.5",
+    "slugify": "^1.6.6",
+    "lodash": "^4.17.21",
+    "dotenv": "^16.3.1",
+    "date-fns": "^2.30.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.1"
+  },
+  "engines": {
+    "node": ">=18.0.0",
+    "npm": ">=9.0.0"
+  }
+}
