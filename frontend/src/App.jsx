@@ -14,6 +14,7 @@ import {
   UsersPage,
   AllocationsPage,
   SettingsPage,
+  DeviceTypesTestPage,
   NotFoundPage,
 } from '@/pages';
 
@@ -70,6 +71,9 @@ function App() {
                         </PrivateRoute>
                       }
                     />
+
+                    {/* Device Types Test Page */}
+                    <Route path="/test-device-types" element={<DeviceTypesTestPage />} />
 
                     {/* 404 Not Found */}
                     <Route path="*" element={<NotFoundPage />} />

@@ -18,6 +18,14 @@ const ASSET_STATUSES = [
   'Retired',
 ];
 
+const typeNameOf = (deviceTypes, typeId) =>
+  deviceTypes.find((dt) => dt._id === typeId)?.name || '';
+
+const nameIncludes = (name, ...parts) => {
+  const text = String(name || '').toLowerCase();
+  return parts.some((part) => text.includes(part));
+};
+
 /**
  * Asset Create/Edit Form Modal
  */
@@ -27,6 +35,7 @@ export function AssetFormModal({ isOpen, onClose, item, onSuccess }) {
   const [error, setError] = useState(null);
   const [deviceTypes, setDeviceTypes] = useState([]);
   const [loadingDeviceTypes, setLoadingDeviceTypes] = useState(true);
+  const [fetchError, setFetchError] = useState(null);
   
   // Form state
   const [trackingMode, setTrackingMode] = useState('individual');
@@ -60,23 +69,58 @@ export function AssetFormModal({ isOpen, onClose, item, onSuccess }) {
     bayCount: '',
   });
 
-  // Fetch device types on mount
-  useEffect(() => {
-    const fetchDeviceTypes = async () => {
-      try {
-        setLoadingDeviceTypes(true);
-        const response = await settingsAPI.getDeviceTypes();
-        setDeviceTypes(response.data.deviceTypes || []);
-      } catch (err) {
-        console.error('Failed to fetch device types:', err);
-        setError('Failed to load device types');
-      } finally {
-        setLoadingDeviceTypes(false);
+  // Fetch device types function (extracted for retry capability)
+  const fetchDeviceTypes = async () => {
+    try {
+      setLoadingDeviceTypes(true);
+      setFetchError(null);
+      
+      // Pre-flight check: ensure user has auth token
+      const token = localStorage.getItem('token');
+      if (!token) {
+        throw new Error('Authentication required. Please log in again.');
       }
-    };
-    
-    fetchDeviceTypes();
-  }, []);
+      
+      console.log('Fetching device types...');
+      const response = await settingsAPI.getDeviceTypes();
+      console.log('Device types response:', response.data);
+      const types = response.data.deviceTypes || [];
+      console.log('Device types array:', types);
+      setDeviceTypes(types);
+      
+      if (types.length === 0) {
+        console.warn('No device types returned from API');
+      }
+    } catch (err) {
+      console.error('Failed to fetch device types:', err);
+      console.error('Error details:', err.response?.data || err.message);
+      
+      // Set user-friendly error message
+      let errorMessage = 'Failed to load device types';
+      if (err.message.includes('Authentication required')) {
+        errorMessage = err.message;
+      } else if (err.response?.status === 401) {
+        errorMessage = 'Authentication failed. Please log in again.';
+      } else if (err.message === 'Network Error' || !err.response) {
+        errorMessage = 'Network error. Please check your connection and try again.';
+      } else if (err.response?.data?.msg) {
+        errorMessage = `Failed to load device types: ${err.response.data.msg}`;
+      } else {
+        errorMessage = `Failed to load device types: ${err.message}`;
+      }
+      
+      setFetchError(errorMessage);
+    } finally {
+      setLoadingDeviceTypes(false);
+    }
+  };
+
+  // Fetch device types from Settings whenever the modal opens
+  useEffect(() => {
+    if (isOpen) {
+      fetchDeviceTypes();
+    }
+  }, [isOpen]);
 
   useEffect(() => {
     if (item && deviceTypes.length > 0) {
@@ -92,8 +136,8 @@ export function AssetFormModal({ isOpen, onClose, item, onSuccess }) {
       } else if (item.deviceType || item.category) {
         // For backward compatibility: find device type by name
         const categoryName = item.deviceType || item.category;
-        const matchedType = deviceTypes.find(dt => 
-          dt.name.toLowerCase() === categoryName.toLowerCase()
+        const matchedType = deviceTypes.find((dt) =>
+          String(dt.name || '').toLowerCase() === String(categoryName).toLowerCase()
         );
         deviceTypeValue = matchedType?._id || '';
       }
@@ -142,16 +186,15 @@ export function AssetFormModal({ isOpen, onClose, item, onSuccess }) {
     try {
       // Find the selected device type to get its name
       const selectedDeviceType = deviceTypes.find(dt => dt._id === formData.deviceType);
-      const deviceTypeName = selectedDeviceType?.name || formData.deviceType;
+      const deviceTypeName = selectedDeviceType?.name || '';
       
-      // Build specifications object based on device type name
       const specifications = {};
-      if (deviceTypeName === 'Monitor') {
+      if (nameIncludes(deviceTypeName, 'monitor')) {
         if (formData.resolution) specifications.resolution = formData.resolution;
         if (formData.refreshRate) specifications.refreshRate = formData.refreshRate;
-      } else if (deviceTypeName === 'Keyboard' || deviceTypeName === 'Mouse') {
+      } else if (nameIncludes(deviceTypeName, 'keyboard', 'mouse')) {
         if (formData.connectionType) specifications.connectionType = formData.connectionType;
-      } else if (deviceTypeName === 'CPU') {
+      } else if (nameIncludes(deviceTypeName, 'desktop', 'cpu', 'cabinet')) {
         if (formData.cpuBox) specifications.cpuBox = formData.cpuBox;
         if (formData.cpuSerialNo) specifications.cpuSerialNo = formData.cpuSerialNo;
         if (formData.processor) specifications.processor = formData.processor;
@@ -160,12 +203,12 @@ export function AssetFormModal({ isOpen, onClose, item, onSuccess }) {
         if (formData.storage) specifications.storage = formData.storage;
         if (formData.motherboard) specifications.motherboard = formData.motherboard;
         if (formData.os) specifications.os = formData.os;
-      } else if (deviceTypeName === 'Laptop') {
+      } else if (nameIncludes(deviceTypeName, 'laptop')) {
         if (formData.processor) specifications.processor = formData.processor;
         if (formData.gpu) specifications.gpu = formData.gpu;
         if (formData.ram) specifications.ram = formData.ram;
         if (formData.storage) specifications.storage = formData.storage;
-      } else if (deviceTypeName === 'NAS') {
+      } else if (nameIncludes(deviceTypeName, 'server', 'network')) {
         if (formData.bayCount) specifications.bayCount = formData.bayCount;
       }
 
@@ -173,9 +216,10 @@ export function AssetFormModal({ isOpen, onClose, item, onSuccess }) {
         trackingMode: 'individual',
         bylineDeviceId: formData.bylineDeviceId || undefined,
         srNo: formData.srNo ? parseInt(formData.srNo, 10) : undefined,
-        deviceType: formData.deviceType, // ObjectId for new device type system
+        deviceType: deviceTypeName,
+        deviceTypeRef: formData.deviceType || undefined,
         name: formData.name || deviceTypeName,
-        category: deviceTypeName, // For backward compatibility
+        category: deviceTypeName,
         brand: formData.brand,
         model: formData.model,
         serialNumber: formData.serialNumber,
@@ -214,26 +258,49 @@ export function AssetFormModal({ isOpen, onClose, item, onSuccess }) {
       size="lg"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        {/* Device Type */}
+        {/* Device Type — options come from Settings > Device Types */}
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
-            Device Type <span className="text-red-500">*</span>
-          </label>
           <Select
+            label="Device Type"
+            required
             value={formData.deviceType}
             onChange={(e) => handleChange('deviceType', e.target.value)}
-            required
-            disabled={loadingDeviceTypes}
-          >
-            <option value="">
-              {loadingDeviceTypes ? 'Loading...' : 'Select device type'}
-            </option>
-            {deviceTypes.map((dt) => (
-              <option key={dt._id} value={dt._id}>
-                {dt.icon} {dt.name}
-              </option>
-            ))}
-          </Select>
+            disabled={loadingDeviceTypes || fetchError !== null}
+            placeholder={
+              loadingDeviceTypes
+                ? 'Loading device types...'
+                : fetchError
+                  ? 'Failed to load device types'
+                  : deviceTypes.length === 0
+                    ? 'No device types in Settings'
+                    : 'Select device type'
+            }
+            options={deviceTypes.map((dt) => ({
+              value: dt._id,
+              label: `${dt.icon ? `${dt.icon} ` : ''}${dt.name}`,
+            }))}
+          />
+          {fetchError && (
+            <div className="mt-2">
+              <p className="text-xs text-red-600 mb-2">
+                ⚠️ {fetchError}
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={fetchDeviceTypes}
+                disabled={loadingDeviceTypes}
+              >
+                {loadingDeviceTypes ? 'Retrying...' : 'Retry'}
+              </Button>
+            </div>
+          )}
+          {!fetchError && deviceTypes.length === 0 && !loadingDeviceTypes && (
+            <p className="text-xs text-amber-600 mt-1">
+              No device types yet. Add them under Settings → Device Types, then reopen this form.
+            </p>
+          )}
         </div>
 
         {/* Base Fields */}
@@ -310,7 +377,7 @@ export function AssetFormModal({ isOpen, onClose, item, onSuccess }) {
         </div>
 
         {/* Device-Specific Fields */}
-        {formData.deviceType === 'Monitor' && (
+        {nameIncludes(typeNameOf(deviceTypes, formData.deviceType), 'monitor') && (
           <div className="grid grid-cols-2 gap-4 p-4 bg-blue-50 rounded-lg">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -335,23 +402,22 @@ export function AssetFormModal({ isOpen, onClose, item, onSuccess }) {
           </div>
         )}
 
-        {(formData.deviceType === 'Keyboard' || formData.deviceType === 'Mouse') && (
+        {nameIncludes(typeNameOf(deviceTypes, formData.deviceType), 'keyboard', 'mouse') && (
           <div className="p-4 bg-blue-50 rounded-lg">
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Connection Type
-            </label>
             <Select
+              label="Connection Type"
               value={formData.connectionType}
               onChange={(e) => handleChange('connectionType', e.target.value)}
-            >
-              <option value="">Select type</option>
-              <option value="Wired">Wired</option>
-              <option value="Wireless">Wireless</option>
-            </Select>
+              placeholder="Select type"
+              options={[
+                { value: 'Wired', label: 'Wired' },
+                { value: 'Wireless', label: 'Wireless' },
+              ]}
+            />
           </div>
         )}
 
-        {formData.deviceType === 'CPU' && (
+        {nameIncludes(typeNameOf(deviceTypes, formData.deviceType), 'desktop', 'cpu', 'cabinet') && (
           <div className="space-y-4 p-4 bg-blue-50 rounded-lg">
             <div className="grid grid-cols-2 gap-4">
               <div>
@@ -420,7 +486,7 @@ export function AssetFormModal({ isOpen, onClose, item, onSuccess }) {
           </div>
         )}
 
-        {formData.deviceType === 'Laptop' && (
+        {nameIncludes(typeNameOf(deviceTypes, formData.deviceType), 'laptop') && (
           <div className="space-y-4 p-4 bg-blue-50 rounded-lg">
             <div className="grid grid-cols-2 gap-4">
               <div>
@@ -465,7 +531,7 @@ export function AssetFormModal({ isOpen, onClose, item, onSuccess }) {
           </div>
         )}
 
-        {formData.deviceType === 'NAS' && (
+        {nameIncludes(typeNameOf(deviceTypes, formData.deviceType), 'server', 'network') && (
           <div className="p-4 bg-blue-50 rounded-lg">
             <label className="block text-sm font-medium text-gray-700 mb-1">
               Bay Count
@@ -488,13 +554,12 @@ export function AssetFormModal({ isOpen, onClose, item, onSuccess }) {
             <Select
               value={formData.assetStatus}
               onChange={(e) => handleChange('assetStatus', e.target.value)}
-            >
-              {ASSET_STATUSES.map((status) => (
-                <option key={status} value={status}>
-                  {status}
-                </option>
-              ))}
-            </Select>
+              placeholder=""
+              options={ASSET_STATUSES.map((status) => ({
+                value: status,
+                label: status,
+              }))}
+            />
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">

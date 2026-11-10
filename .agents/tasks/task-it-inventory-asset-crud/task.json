@@ -1,0 +1,7 @@
+{
+  "task_id": "task-it-inventory-asset-crud",
+  "task_description": "Implement complete asset CRUD operations and Excel bulk import/export in the existing IT Inventory UI with individual asset tracking using Byline Device IDs",
+  "status": "pending",
+  "feature_order": ["FEAT-001", "FEAT-002", "FEAT-003"],
+  "blocked_reason": null
+}

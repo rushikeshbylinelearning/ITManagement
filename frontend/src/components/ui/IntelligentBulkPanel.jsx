@@ -40,6 +40,7 @@ export function IntelligentBulkPanel({
   actions = [],
   fetchAllMatching,
   summarizeSelection,
+  embedded = false,
 }) {
   const [hint, setHint] = useState('');
   const [loadingPreset, setLoadingPreset] = useState(null);
@@ -177,10 +178,8 @@ export function IntelligentBulkPanel({
     setHint('');
   };
 
-  return (
+  const bulkToolbar = (
     <>
-      <Card padding={false}>
-        <CardContent className="p-0">
           {/* Compact toolbar header */}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-surface-border px-3 py-2">
             <div className="flex items-center gap-1.5 text-sm font-medium text-charcoal-800">
@@ -315,8 +314,18 @@ export function IntelligentBulkPanel({
               <BulkResultBanner result={lastResult} onDismiss={() => setLastResult(null)} />
             </div>
           )}
-        </CardContent>
-      </Card>
+    </>
+  );
+
+  return (
+    <>
+      {embedded ? (
+        <div>{bulkToolbar}</div>
+      ) : (
+        <Card padding={false}>
+          <CardContent className="p-0">{bulkToolbar}</CardContent>
+        </Card>
+      )}
 
       {pendingAction && (
         <Modal

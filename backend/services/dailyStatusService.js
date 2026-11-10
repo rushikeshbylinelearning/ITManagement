@@ -48,9 +48,8 @@ class DailyStatusService {
         Allocation.find(allocationFilter)
           .sort({ createdAt: -1 })
           .limit(6)
-          .populate('system', 'systemId')
-          .populate('asset', 'assetTag')
-          .populate('assignedTo', 'fullName')
+          .populate('item')
+          .populate('allocatedTo', 'name email referenceCode')
           .lean(),
       ]);
       
@@ -94,7 +93,7 @@ class DailyStatusService {
         Allocation.countDocuments({ ...filter, status: 'active' }),
         Allocation.countDocuments({ ...filter, status: 'overdue' }),
         Allocation.countDocuments({ ...filter, status: 'returned' }),
-        Allocation.countDocuments({ ...filter, status: 'pending' }),
+        Allocation.countDocuments({ ...filter, approvalStatus: 'pending' }),
       ]);
       
       return {
@@ -121,6 +120,7 @@ class DailyStatusService {
           $match: {
             trackingMode: 'individual',
             isRetired: false,
+            isActive: true,
           },
         },
         {
@@ -144,6 +144,7 @@ class DailyStatusService {
             trackingMode: 'bulk',
             isActive: true,
             status: { $ne: 'discontinued' },
+            isRetired: false,
           },
         },
         {
@@ -158,6 +159,7 @@ class DailyStatusService {
       const [total, lowStock] = await Promise.all([
         InventoryItem.countDocuments(),
         InventoryItem.countDocuments({
+          trackingMode: 'bulk',
           $or: [
             { status: 'low-stock' },
             { $expr: { $lte: ['$quantity', '$minStockLevel'] } },

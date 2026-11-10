@@ -1,0 +1,49 @@
+{
+  "id": "FEAT-002",
+  "type": "feat",
+  "description": "Enhance existing IT Inventory UI (InventoryPage.jsx) with complete asset CRUD operations, Excel import/export buttons, device-specific Add/Edit forms with conditional fields, asset detail modal with QR display, and improved search/filters for individual asset tracking. This feature transforms the UI to support individual assets while preserving the existing bulk inventory display.",
+  "status": "pending",
+  "steps": [
+    "1. Update inventoryAPI in d:\\Zip 4\\IT\\frontend\\src\\services\\api.js: Add bulkImportPreview: (formData) => api.post('/inventory/bulk-import', formData, {headers: {'Content-Type': 'multipart/form-data'}}), bulkImportConfirm: (data) => api.post('/inventory/bulk-import/confirm', data), downloadTemplate: () => api.get('/inventory/template', {responseType: 'blob'}), exportExcel: () => api.get('/inventory/export/excel', {responseType: 'blob'}), generateQR: (id) => api.post(`/inventory/${id}/qr`). Keep existing getAll, getById, create, update, delete, exportCSV methods.",
+    "2. In d:\\Zip 4\\IT\\frontend\\src\\pages\\InventoryPage.jsx, add Import Excel button next to Export CSV button in the action toolbar (inside filters Card). Add Export Excel button as well. Clicking Import Excel opens ImportExcelModal. Clicking Export Excel calls inventoryAPI.exportExcel() and triggers blob download with filename inventory-export-YYYY-MM-DD.xlsx. Update handleExportCSV to remain functional.",
+    "3. Create ImportExcelModal component in InventoryPage.jsx (following existing CreateInventoryModal pattern). Multi-step wizard: Step 1: file upload input (accept .xlsx,.xls), upload button calls inventoryAPI.bulkImportPreview(formData), show loading spinner. Step 2: preview table showing parsed items with columns: Row, Byline Device ID, Device, Make, Serial No., Status, Issues (validation errors, 'Duplicate' badge if isDuplicate, 'Missing ID' badge if hasMissingId). Include pagination if >20 rows. Step 3: configuration options: duplicatePolicy radio buttons (Skip duplicates [default], Update existing, Error on duplicate), autoGenerateIds checkbox (default unchecked, disabled if no items have missing IDs), idGenerationYear number input (default current year YY, only enabled if autoGenerateIds checked). Import button calls inventoryAPI.bulkImportConfirm({items: previewData, duplicatePolicy, autoGenerateIds, idGenerationYear}). Step 4: results summary showing {imported: X, skipped: Y, updated: Z, errors: []}. Close button. Use Modal, Button, Input, Badge, Spinner from @/components/ui.",
+    "4. Modify existing CreateInventoryModal in InventoryPage.jsx: Add Device Type select with options: Monitor, Keyboard, Mouse, CPU, 'Pen Tab', Laptop, NAS, Other (map to IT_CATEGORY_OPTIONS or create new DEVICE_TYPE_OPTIONS). Add Byline Device ID input (optional - can be auto-generated on save if empty). Add Sr. No. input (optional). Replace or extend existing fields: Keep name, description, category (auto-populate from deviceType or keep separate), quantity (hide for individual items or set to 1), location. Add Tracking Mode radio: Bulk Inventory (quantity-based, default) / Individual Asset (device-ID-based). When trackingMode=individual: Show deviceType, bylineDeviceId, srNo, make (rename brand), serialNumber, type, assetStatus (Available/Allocated/Under Repair/Damaged/Retired), purchaseDate, warrantyCost, warrantyExpiry. Show device-specific conditional fields based on deviceType: Monitor: Type (size like '21 inch'), Resolution, Refresh Rate. Keyboard/Mouse: Type (Wired/Wireless). CPU: CPU Box, CPU Serial No., Processor, GPU, RAM, Storage, Motherboard, OS. Laptop: Processor, GPU, RAM, Storage. 'Pen Tab': Model. NAS: Bay Count. Store device-specific fields in specifications Map on submit (flatten nested object to Map entries). On submit, call inventoryAPI.create with trackingMode, deviceType, bylineDeviceId (or leave empty for backend to generate if configured), srNo, brand (as make), serialNumber, type, assetStatus, specifications, etc.",
+    "5. Modify existing EditInventoryModal in InventoryPage.jsx: Prefill form with item data. Check item.trackingMode - if 'individual', show deviceType, bylineDeviceId (readonly), srNo, device-specific conditional fields (extract from item.specifications Map), assetStatus. If 'bulk', show existing quantity-based fields. Add View QR Code button (only if item.qrCode exists) that opens QR modal showing <img src={`${backendURL}${item.qrCode}`} />. Add Generate QR button (only for individual items with bylineDeviceId, only if no qrCode yet) that calls inventoryAPI.generateQR(item._id), updates local state with returned qrCode path, shows success toast. On submit, call inventoryAPI.update(item._id, updatedFields). Preserve existing Delete button and onDelete callback.",
+    "6. Create AssetDetailModal component (new modal, opened by clicking item card or View Details button). Accept item prop. Display in two-column layout: Left: Asset Info (Byline Device ID prominent, Sr. No., Device Type, Make, Model, Serial No., Type, Status badge, Location, Purchase Date, Warranty Expiry, Notes). Right: QR Code (display if item.qrCode, with Download QR button), Specifications (device-specific fields from specifications Map displayed as key-value list), Allocation History (query not implemented in this feature - show placeholder 'No allocation history' or 'Coming soon'). Footer: Edit button (opens EditInventoryModal), Close button. Use Modal, Card, Badge from @/components/ui.",
+    "7. Update item cards in InventoryPage.jsx grid view: If item.trackingMode='individual', prominently display item.bylineDeviceId above or below item.name. Show item.deviceType badge. Show item.assetStatus badge (color-coded: Available=success, Allocated=info, 'Under Repair'=warning, Damaged=danger, Retired=default). Add View Details button that opens AssetDetailModal. Keep existing Edit and Delete buttons (admin/manager only). If item.trackingMode='bulk', display existing quantity-based card layout (no changes).",
+    "8. Update search functionality in InventoryPage.jsx: Existing searchTerm already searches itemCode, name, deviceId, serialNumber in backend. No frontend change needed - backend FEAT-001 step 8 added bylineDeviceId and make to search. Add deviceType filter: new Select dropdown for Device Type filter (All, Monitor, Keyboard, Mouse, CPU, Pen Tab, Laptop, NAS, Other) next to category filter. Add assetStatus filter: new Select dropdown for Asset Status (All, Available, Allocated, Under Repair, Damaged, Retired). Pass deviceType and assetStatus as query params to inventoryAPI.getAll. Update sort options: add 'bylineDeviceId', 'deviceType', 'make' to SortControls options array.",
+    "9. Update list view (GroupedInventoryList) in InventoryPage.jsx: Add Byline Device ID column (render item.bylineDeviceId or '—'). Add Device Type column (render item.deviceType or item.category). Update Stock column to check item.trackingMode - if 'individual', show assetStatus badge instead of quantity badge. Update Assignment column to handle individual assets (assignment logic already in place from backend). Add View Details action button in Actions column alongside Edit."
+  ],
+  "acceptance_criteria": [
+    "Import Excel button opens ImportExcelModal with file upload, preview table, duplicate policy options, and results summary",
+    "Export Excel button downloads .xlsx file with device-type worksheets matching backend export format",
+    "Template Download button (in import modal or toolbar) downloads Excel template with sample data",
+    "CreateInventoryModal supports both bulk (quantity) and individual (device ID) tracking modes with device-specific conditional fields",
+    "EditInventoryModal prefills all fields including device-specific specs, shows QR code if exists, allows QR generation",
+    "AssetDetailModal displays complete asset info, QR code, and device specifications in clean layout",
+    "Item cards in grid view prominently display bylineDeviceId and assetStatus for individual assets",
+    "Search bar searches across bylineDeviceId, make, serialNumber, name",
+    "Device Type and Asset Status filters work and pass correct query params to backend",
+    "List view displays bylineDeviceId column and assetStatus instead of quantity for individual assets"
+  ],
+  "verification": [
+    "Start frontend dev server: cd d:\\Zip 4\\IT\\frontend && npm run dev",
+    "Navigate to http://localhost:5173/inventory in browser",
+    "Click Import Excel button - verify modal opens with file upload",
+    "Upload sample Excel file with Monitor worksheet - verify preview table shows parsed rows with validation",
+    "Configure duplicate policy and click Import - verify success summary with imported count",
+    "Verify imported items appear in grid view with Byline Device IDs displayed",
+    "Click Add Item button - verify form shows Tracking Mode toggle and device-specific fields when Individual selected",
+    "Create individual Monitor asset with conditional fields - verify save and item appears in list",
+    "Click Edit on imported item - verify form prefills with device-specific specs from specifications Map",
+    "Click Generate QR in edit modal - verify QR code displays and Download QR works",
+    "Click View Details on item card - verify AssetDetailModal opens with complete info and QR display",
+    "Use Device Type filter (select Monitor) - verify only Monitor items displayed",
+    "Use Asset Status filter (select Available) - verify only Available items displayed",
+    "Use search bar to search for Byline Device ID - verify correct item found",
+    "Click Export Excel - verify .xlsx file downloads and opens correctly with device-type worksheets",
+    "Switch to List view - verify Byline Device ID column and Asset Status badges display correctly"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}

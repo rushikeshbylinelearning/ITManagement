@@ -309,10 +309,18 @@ export function DashboardPage() {
                   >
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-charcoal-800">
-                        {allocation.system?.systemId || allocation.asset?.assetTag}
+                        {allocation.itemCode ||
+                          allocation.itemName ||
+                          allocation.item?.bylineDeviceId ||
+                          allocation.item?.systemId ||
+                          allocation.item?.assetTag ||
+                          'Allocation'}
                       </p>
                       <p className="mt-1 truncate text-xs text-charcoal-500">
-                        Assigned to: {allocation.assignedTo?.fullName}
+                        Assigned to:{' '}
+                        {allocation.allocatedTo?.name ||
+                          allocation.allocatedToName ||
+                          'Unknown'}
                       </p>
                     </div>
                     <Badge

@@ -378,13 +378,27 @@ export function createAllocationsBulkConfig({ allocationsAPI, onComplete }) {
         label: 'Delete',
         variant: 'danger',
         icon: <Trash2 className="h-4 w-4" />,
-        description: 'Deletes returned/cancelled allocations only.',
-        canApply: (a) => a.status === 'returned' || a.status === 'cancelled',
-        getSkipReason: (a) =>
-          a.status === 'active' || a.status === 'overdue'
-            ? 'Return or cancel before delete'
-            : `Cannot delete ${a.status}`,
-        run: (a) => allocationsAPI.delete(a._id),
+        description:
+          'Deletes selected allocations and frees any assigned inventory/systems.',
+        canApply: () => true,
+        runOnce: true,
+        run: async (items) => {
+          const ids = items.map((item) => item._id);
+          const response = await allocationsAPI.bulkDelete(ids);
+          const result = response.data || {};
+          if (result.errors?.length) {
+            throw new Error(
+              result.errors.map((error) => error.message).join('; ') ||
+                'Some allocations could not be deleted'
+            );
+          }
+          if (!result.deleted && result.skipped?.length) {
+            throw new Error(
+              result.skipped.map((row) => row.reason).join('; ') ||
+                'No allocations were deleted'
+            );
+          }
+        },
         onComplete,
       },
     ],

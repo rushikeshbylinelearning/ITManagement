@@ -1,0 +1,30 @@
+{
+  "project_type": "MERN Stack (MongoDB/Mongoose, Express, React 19, Node.js)",
+  "language": "JavaScript (Node.js backend, React frontend)",
+  "build_system": "npm - Backend: nodemon for dev. Frontend: Vite dev server on port 5173",
+  "test_framework": "No formal test suite discovered. Manual testing via dev server.",
+  "build_command": "npm run dev (backend) and npm run dev (frontend)",
+  "test_command": "Manual testing via browser and API client. No automated tests found.",
+  "verification_instructions": "Start backend (npm run dev in d:\\Zip 4\\IT\\backend on port 5001), start frontend (npm run dev in d:\\Zip 4\\IT\\frontend on port 5173), verify UI changes in browser, test API endpoints with browser dev tools or Postman",
+  "snapshot_or_generated_files": null,
+  "environment_constraints": "Backend runs on port 5001, frontend on port 5173. Never restart dev servers unless explicitly needed. xlsx library (v0.18.5) already installed. Multer configured for file uploads up to 20MB for documents.",
+  "contribution_requirements": "Preserve existing routes, data, functionality, styling, and business logic. No destructive database resets. No replacing existing data. Additive schema changes only. Follow existing auth pattern (JWT with auth and adminOrManager middleware). Use existing UI component library from @/components/ui.",
+  "key_patterns": "Backend: asyncHandler wraps route handlers, validatePagination for pagination, buildSort for sorting. Model pre-save hooks for auto-calculations. Frontend: PageLayout wrapper, Card components, Modal pattern for forms, useBulkSelection hook for selection, fetchAllPages utility for unpaginated data. API calls via centralized service (inventoryAPI from @/services/api).",
+  "relevant_files": [
+    "d:\\Zip 4\\IT\\backend\\models\\InventoryItem.js",
+    "d:\\Zip 4\\IT\\backend\\models\\Asset.js",
+    "d:\\Zip 4\\IT\\backend\\models\\Allocation.js",
+    "d:\\Zip 4\\IT\\backend\\models\\SystemCounter.js",
+    "d:\\Zip 4\\IT\\backend\\routes\\inventory.js",
+    "d:\\Zip 4\\IT\\backend\\services\\qrCodeService.js",
+    "d:\\Zip 4\\IT\\backend\\services\\systemIdService.js",
+    "d:\\Zip 4\\IT\\backend\\middleware\\upload.js",
+    "d:\\Zip 4\\IT\\backend\\middleware\\auth.js",
+    "d:\\Zip 4\\IT\\backend\\middleware\\admin.js",
+    "d:\\Zip 4\\IT\\backend\\utils\\csvHelpers.js",
+    "d:\\Zip 4\\IT\\frontend\\src\\pages\\InventoryPage.jsx",
+    "d:\\Zip 4\\IT\\frontend\\src\\services\\api.js",
+    "d:\\Zip 4\\IT\\backend\\server.js"
+  ],
+  "directory_structure": "backend/: models/ (Mongoose schemas), routes/ (Express routes), services/ (business logic), middleware/ (auth, upload, admin), utils/ (helpers like csvHelpers, validation). frontend/src/: pages/ (page components), components/ui/ (reusable UI), services/ (API layer), contexts/ (React context), hooks/ (custom hooks), bulk/ (bulk operation configs)"
+}

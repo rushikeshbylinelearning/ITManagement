@@ -10,4 +10,5 @@ export { RoboticsInventoryPage } from './RoboticsInventoryPage';
 export { UsersPage } from './UsersPage';
 export { AllocationsPage } from './AllocationsPage';
 export { SettingsPage } from './SettingsPage';
+export { DeviceTypesTestPage } from './DeviceTypesTestPage';
 export { NotFoundPage } from './NotFoundPage';

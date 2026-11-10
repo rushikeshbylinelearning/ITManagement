@@ -1,0 +1,24 @@
+{
+  "verdict": "CHANGES_REQUESTED",
+  "findings": [
+    {
+      "severity": "MEDIUM",
+      "title": "Allocation history check not implemented in frontend",
+      "description": "InventoryPage.jsx passes hasHistory={false} to DeleteConfirmModal for all items. Backend correctly checks Allocation model and enforces soft-delete when history exists, but frontend always shows the 'permanent delete' flow. User types asset name to confirm permanent deletion, then backend silently soft-deletes instead if history exists.",
+      "recommendation": "Query /api/allocations?item=${itemId} before opening modal and pass actual hasHistory boolean, or add a backend endpoint /api/inventory/:id/has-history that returns { hasHistory: boolean }."
+    },
+    {
+      "severity": "LOW",
+      "title": "Sequence number format ambiguity at counter >= 100",
+      "description": "bylineDeviceIdService.generateBylineDeviceId pads sequence to 2 digits with padStart(2, '0'), implying format BYL/XX/YY/01..99. But validation regex accepts 2 or more digits for sequence. At sequence 100, ID becomes BYL/XX/26/100 and passes validation, but breaks the documented format.",
+      "recommendation": "Decide: cap sequences at 99 and fail with clear error, or document that NN expands beyond 2 digits and update examples/template to show BYL/XX/26/001 format with 3-digit padding."
+    },
+    {
+      "severity": "LOW",
+      "title": "Column normalization behavior undocumented",
+      "description": "Import column header normalization .toLowerCase().replace(/[.\\s]+/g, '') is aggressive and works for the provided template but isn't explained to users. If a user renames 'Serial No.' to 'Serial_No' (underscore), normalization produces 'serial_no' and fails to match.",
+      "recommendation": "Document the normalization rules in the ImportWizard step 1 instructions or relax the regex to also strip underscores and hyphens."
+    }
+  ],
+  "reviewDoc": "d:\\Zip 4\\IT\\.agents\\tasks\\2026-10-16-185107-review.md"
+}

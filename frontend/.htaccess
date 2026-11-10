@@ -1,0 +1,91 @@
+# DO NOT REMOVE OR MODIFY. CLOUDLINUX ENV VARS CONFIGURATION BEGIN
+<IfModule Litespeed>
+</IfModule>
+# DO NOT REMOVE OR MODIFY. CLOUDLINUX ENV VARS CONFIGURATION END
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # ============================================================
+  # Reverse proxy to Node backend (PM2) on port 5001
+  # Requires: mod_proxy, mod_proxy_http, mod_proxy_wstunnel
+  # ============================================================
+  
+  # API routes
+  RewriteRule ^api/(.*)$ http://127.0.0.1:5001/api/$1 [P,L,QSA,NE]
+  
+  # File uploads
+  RewriteRule ^uploads/(.*)$ http://127.0.0.1:5001/uploads/$1 [P,L,QSA,NE]
+  
+  # Socket.io WebSocket connection
+  RewriteRule ^socket\.io/(.*)$ ws://127.0.0.1:5001/socket.io/$1 [P,L,QSA,NE]
+
+  # ============================================================
+  # SPA Fallback - All other requests go to index.html
+  # ============================================================
+  
+  # Don't rewrite requests for actual files or directories
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+
+  # Rewrite everything else to index.html (SPA fallback)
+  RewriteRule ^ index.html [L]
+</IfModule>
+
+# ============================================================
+# Additional Apache Configuration
+# ============================================================
+
+# Enable compression
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/plain text/xml text/css text/javascript application/javascript application/json
+</IfModule>
+
+# Browser caching
+<IfModule mod_expires.c>
+  ExpiresActive On
+  
+  # Images
+  ExpiresByType image/jpg "access plus 1 year"
+  ExpiresByType image/jpeg "access plus 1 year"
+  ExpiresByType image/gif "access plus 1 year"
+  ExpiresByType image/png "access plus 1 year"
+  ExpiresByType image/svg+xml "access plus 1 year"
+  ExpiresByType image/webp "access plus 1 year"
+  ExpiresByType image/x-icon "access plus 1 year"
+  
+  # CSS and JavaScript
+  ExpiresByType text/css "access plus 1 month"
+  ExpiresByType text/javascript "access plus 1 month"
+  ExpiresByType application/javascript "access plus 1 month"
+  
+  # Fonts
+  ExpiresByType font/ttf "access plus 1 year"
+  ExpiresByType font/otf "access plus 1 year"
+  ExpiresByType font/woff "access plus 1 year"
+  ExpiresByType font/woff2 "access plus 1 year"
+  ExpiresByType application/font-woff "access plus 1 year"
+  
+  # HTML (no cache for SPA)
+  ExpiresByType text/html "access plus 0 seconds"
+</IfModule>
+
+# Security headers
+<IfModule mod_headers.c>
+  # Prevent clickjacking
+  Header always set X-Frame-Options "SAMEORIGIN"
+  
+  # XSS protection
+  Header always set X-XSS-Protection "1; mode=block"
+  
+  # Prevent MIME type sniffing
+  Header always set X-Content-Type-Options "nosniff"
+  
+  # Referrer policy
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
+
+# Error pages
+ErrorDocument 404 /index.html
+ErrorDocument 500 /index.html

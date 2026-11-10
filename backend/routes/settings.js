@@ -20,12 +20,20 @@ const { asyncHandler } = require('../utils');
  * @access  Private (authenticated users)
  */
 router.get('/device-types', auth, asyncHandler(async (req, res) => {
-  const deviceTypes = await DeviceType.getActiveTypes();
+  console.log(`[GET /device-types] User: ${req.user?.email || 'unknown'}, IP: ${req.ip}`);
   
-  res.json({
-    success: true,
-    deviceTypes,
-  });
+  try {
+    const deviceTypes = await DeviceType.getActiveTypes();
+    console.log(`[GET /device-types] Returning ${deviceTypes.length} device types`);
+    
+    res.json({
+      success: true,
+      deviceTypes,
+    });
+  } catch (error) {
+    console.error(`[GET /device-types] Database error:`, error);
+    throw error; // Re-throw to be handled by asyncHandler
+  }
 }));
 
 /**
@@ -58,6 +66,37 @@ router.post('/device-types', auth, requireRoleLevel(4), asyncHandler(async (req,
     success: true,
     msg: 'Device type created successfully',
     deviceType,
+  });
+}));
+
+/**
+ * @route   PUT /api/settings/device-types/reorder
+ * @desc    Bulk update sortOrder for device types
+ * @access  Private (admin+ only)
+ */
+router.put('/device-types/reorder', auth, requireRoleLevel(4), asyncHandler(async (req, res) => {
+  const { items } = req.body;
+  
+  if (!items || !Array.isArray(items)) {
+    return res.status(400).json({
+      success: false,
+      msg: 'Items array is required',
+    });
+  }
+  
+  // Bulk update sortOrder
+  const bulkOps = items.map((item) => ({
+    updateOne: {
+      filter: { _id: item.id },
+      update: { sortOrder: item.sortOrder },
+    },
+  }));
+  
+  await DeviceType.bulkWrite(bulkOps);
+  
+  res.json({
+    success: true,
+    msg: 'Device types reordered successfully',
   });
 }));
 
@@ -156,37 +195,6 @@ router.patch('/device-types/:id/toggle', auth, requireRoleLevel(4), asyncHandler
     success: true,
     msg: `Device type ${deviceType.isActive ? 'activated' : 'deactivated'} successfully`,
     deviceType,
-  });
-}));
-
-/**
- * @route   PUT /api/settings/device-types/reorder
- * @desc    Bulk update sortOrder for device types
- * @access  Private (admin+ only)
- */
-router.put('/device-types/reorder', auth, requireRoleLevel(4), asyncHandler(async (req, res) => {
-  const { items } = req.body;
-  
-  if (!items || !Array.isArray(items)) {
-    return res.status(400).json({
-      success: false,
-      msg: 'Items array is required',
-    });
-  }
-  
-  // Bulk update sortOrder
-  const bulkOps = items.map((item) => ({
-    updateOne: {
-      filter: { _id: item.id },
-      update: { sortOrder: item.sortOrder },
-    },
-  }));
-  
-  await DeviceType.bulkWrite(bulkOps);
-  
-  res.json({
-    success: true,
-    msg: 'Device types reordered successfully',
   });
 }));
 

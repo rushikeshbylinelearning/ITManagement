@@ -1,0 +1,26 @@
+{
+  "name": "byline-it-management",
+  "version": "2.0.0",
+  "description": "Byline IT Management System - Monorepo with Backend, Frontend, and Scanner PWA",
+  "private": true,
+  "workspaces": [
+    "backend",
+    "frontend",
+    "scanner"
+  ],
+  "scripts": {
+    "install:all": "npm install && cd backend && npm install && cd ../frontend && npm install && cd ../scanner && npm install",
+    "dev:backend": "cd backend && npm run dev",
+    "dev:frontend": "cd frontend && npm run dev",
+    "dev:scanner": "cd scanner && npm run dev",
+    "build:frontend": "cd frontend && npm run build",
+    "build:scanner": "cd scanner && npm run build",
+    "start:prod": "pm2 start ecosystem.config.js --env production",
+    "stop:prod": "pm2 stop it-management-backend",
+    "restart:prod": "pm2 restart it-management-backend",
+    "logs": "pm2 logs it-management-backend"
+  },
+  "keywords": ["MERN", "IT Management", "Asset Management", "Byline"],
+  "author": "Byline LMS",
+  "license": "UNLICENSED"
+}

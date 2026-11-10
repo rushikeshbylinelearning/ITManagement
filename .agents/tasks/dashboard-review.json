@@ -1,0 +1,24 @@
+{
+  "verdict": "CHANGES_REQUESTED",
+  "findings": [
+    {
+      "issue": "Inconsistent availability filtering",
+      "description": "Individual items use `isRetired: false`, bulk items use `isActive: true` and `status: { $ne: 'discontinued' }`. Standardize on a single semantic for 'available' across both tracking modes, or add `isRetired` check to bulk query and `isActive` check to individual query.",
+      "severity": "medium",
+      "confidence": "confirmed"
+    },
+    {
+      "issue": "Low stock inflated by individual items",
+      "description": "`lowStock` query's `$expr: { $lte: ['$quantity', '$minStockLevel'] }` matches individual-tracked items with `quantity: 0` (the default). Add `trackingMode: 'bulk'` filter to the `$expr` clause or split into separate queries.",
+      "severity": "high",
+      "confidence": "confirmed"
+    },
+    {
+      "issue": "Pending allocation count always zero",
+      "description": "Query uses `status: 'pending'` but Allocation schema enum is `['active', 'returned', 'overdue', 'cancelled', 'transferred', 'partial-return']`. Either add 'pending' to the enum or use `approvalStatus: 'pending'` if that's the intended field.",
+      "severity": "medium",
+      "confidence": "confirmed"
+    }
+  ],
+  "reviewDoc": "d:\\Zip 4\\IT\\.agents\\tasks\\dashboard-review.md"
+}

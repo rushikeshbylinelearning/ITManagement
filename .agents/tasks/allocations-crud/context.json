@@ -1,0 +1,26 @@
+{
+  "project_type": "MERN stack - Express 4 backend on port 5001, React 19 + Vite frontend on port 5174",
+  "language": "JavaScript (Node.js backend, React frontend)",
+  "build_system": "npm workspaces with separate backend/frontend/scanner packages. Backend uses nodemon for dev. Frontend uses Vite 6.",
+  "test_framework": "Node built-in test runner for backend (node --test). No frontend test framework currently configured.",
+  "build_command": "npm run build:frontend (for frontend), backend runs directly with npm run dev:backend",
+  "test_command": "npm test (in backend directory) - runs workstation helper tests",
+  "verification_instructions": "1. Start backend: cd backend && npm run dev (port 5001). 2. Start frontend: cd frontend && npm run dev (port 5174). 3. Test endpoints with browser DevTools or Postman. 4. Verify UI functionality in browser at http://localhost:5174/allocations. 5. Check backend logs for errors.",
+  "snapshot_or_generated_files": "None that need to be checked in for this task.",
+  "environment_constraints": "Backend requires MongoDB connection (MONGO_URI in backend/.env). Frontend proxies API calls to backend. Do not modify .env files. PM2 is used in production but not for dev.",
+  "contribution_requirements": "Follow existing patterns: use asyncHandler for route handlers, auth/adminOrManager middleware for protected routes, populate references in queries, maintain audit trails via AssetTransaction for deletions/modifications. Match existing UI component patterns (Modal, Button, Card, Input, Select, Badge, etc.).",
+  "key_patterns": "Backend: asyncHandler wraps async routes, middleware exports from backend/middleware/index.js, models use Mongoose with timestamps. Frontend: PageLayout wrapper, service functions in services/api.js, useBulkSelection hook for checkbox management, IntelligentBulkPanel for bulk actions, createAllocationsBulkConfig in bulk/pageBulkConfigs.jsx defines bulk operations.",
+  "relevant_files": [
+    "backend/routes/allocations.js",
+    "backend/models/Allocation.js",
+    "backend/models/AssetTransaction.js",
+    "backend/middleware/index.js",
+    "backend/routes/assets.js",
+    "backend/utils/index.js",
+    "frontend/src/pages/AllocationsPage.jsx",
+    "frontend/src/services/api.js",
+    "frontend/src/bulk/pageBulkConfigs.jsx",
+    "frontend/src/components/ui/index.js"
+  ],
+  "directory_structure": "backend/ (Express API with routes/, models/, middleware/, services/, utils/), frontend/ (React with src/pages/, src/components/ui/, src/services/, src/bulk/), scanner/ (standalone PWA, not modified for this task)"
+}
