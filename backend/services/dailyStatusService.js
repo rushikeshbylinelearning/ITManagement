@@ -1,6 +1,7 @@
 const Allocation = require('../models/Allocation');
 const ITSystem = require('../models/ITSystem');
 const InventoryItem = require('../models/InventoryItem');
+const User = require('../models/User');
 
 /**
  * Daily status and metrics service
@@ -41,7 +42,7 @@ class DailyStatusService {
       const allocationFilter = userId ? { allocatedTo: userId } : {};
       const systemFilter = userId ? { assignedTo: userId } : {};
 
-      const [allocations, systems, inventory, recentAllocations] = await Promise.all([
+      const [allocations, systems, inventory, recentAllocations, users] = await Promise.all([
         this.getAllocationStats(allocationFilter),
         this.getSystemStats(systemFilter),
         this.getInventoryStats(),
@@ -51,6 +52,7 @@ class DailyStatusService {
           .populate('item')
           .populate('allocatedTo', 'name email referenceCode')
           .lean(),
+        userId ? Promise.resolve(null) : this.getAccountStats(),
       ]);
       
       return {
@@ -58,6 +60,7 @@ class DailyStatusService {
         systems,
         inventory,
         recentAllocations,
+        ...(users ? { users } : {}),
         timestamp: new Date(),
       };
     } catch (error) {
@@ -196,6 +199,23 @@ class DailyStatusService {
   }
 
 
+
+  /**
+   * Active and total account counts for the staff dashboard.
+   */
+  async getAccountStats() {
+    try {
+      const [total, active] = await Promise.all([
+        User.countDocuments(),
+        User.countDocuments({ isActive: true }),
+      ]);
+
+      return { total, active };
+    } catch (error) {
+      console.error('Error getting account stats:', error);
+      throw error;
+    }
+  }
 
   /**
    * Get user-specific daily stats

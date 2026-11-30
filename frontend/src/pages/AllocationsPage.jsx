@@ -30,11 +30,20 @@ import {
   RotateCcw,
   SlidersHorizontal,
   X,
+  Search,
 } from 'lucide-react';
 import { allocationsAPI, usersAPI, workstationsAPI, inventoryAPI } from '@/services/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { useBulkSelection } from '@/hooks/useBulkSelection';
+import { useDragScroll } from '@/hooks/useDragScroll';
 import { createAllocationsBulkConfig } from '@/bulk/pageBulkConfigs';
+import { fetchAllPages } from '@/utils/fetchAllPages';
+
+const apiError = (error, fallback) =>
+  error?.response?.data?.msg ||
+  error?.response?.data?.error ||
+  error?.response?.data?.message ||
+  fallback;
 
 const asDetails = (value) => {
   if (!value) return {};
@@ -43,29 +52,83 @@ const asDetails = (value) => {
   return {};
 };
 
+const ACTIVE_ROW_STATUSES = new Set(['active', 'overdue', 'partial-return']);
+
+const pickDisplay = (...values) => {
+  for (const value of values) {
+    if (value == null) continue;
+    const text = String(value).trim();
+    if (text && text !== '—') return text;
+  }
+  return '—';
+};
+
+const PERIPHERAL_KINDS = new Set(['monitor', 'keyboard', 'mouse', 'mobile']);
+
 const inferComponentKind = (allocation) => {
-  if (allocation.componentKind) return String(allocation.componentKind).toLowerCase();
-  const text = `${allocation.item?.deviceType || ''} ${allocation.item?.category || ''} ${allocation.itemName || ''}`.toLowerCase();
+  const stored = allocation.componentKind
+    ? String(allocation.componentKind).toLowerCase()
+    : '';
+  // Prefer live item type so older "other" allocations (e.g. Mobile) still map
+  // into the correct column after Mobile support was added.
+  const text = `${allocation.item?.deviceType || ''} ${allocation.item?.category || ''} ${allocation.itemName || ''} ${stored}`.toLowerCase();
   if (text.includes('monitor')) return 'monitor';
   if (text.includes('keyboard')) return 'keyboard';
   if (text.includes('mouse')) return 'mouse';
+  if (
+    text.includes('mobile') ||
+    text.includes('phone') ||
+    text.includes('smartphone') ||
+    text.includes('iphone') ||
+    text.includes('android')
+  ) {
+    return 'mobile';
+  }
   if (text.includes('cpu') || text.includes('cabinet') || text.includes('desktop') || text.includes('laptop') || text.includes('all in one')) {
     return 'cpu';
   }
   if (text.includes('ups')) return 'ups';
+  if (stored && stored !== 'other') return stored;
   return 'other';
+};
+
+const mergeSourceDetails = (items) => {
+  const merged = {};
+  const chronological = [...items].sort(
+    (a, b) =>
+      new Date(a.allocationDate || a.createdAt || 0) -
+      new Date(b.allocationDate || b.createdAt || 0)
+  );
+  for (const item of chronological) {
+    const details = asDetails(item.sourceDetails);
+    for (const [key, value] of Object.entries(details)) {
+      const text = String(value || '').trim();
+      if (text) merged[key] = text;
+    }
+  }
+  return merged;
+};
+
+const allocationGroupKey = (allocation) => {
+  const userId = allocation.allocatedTo?._id || allocation.allocatedTo || 'unknown';
+  // Active assignments for the same employee share one table row so new
+  // devices fill columns (monitor/keyboard/…) instead of adding another row.
+  // Replaced components stay on the same employee row so status can show "replaced".
+  if (ACTIVE_ROW_STATUSES.has(allocation.status) || allocation.status === 'replaced') {
+    return `EMP:${userId}`;
+  }
+  if (allocation.importRowKey) return allocation.importRowKey;
+  if (allocation.importSource && allocation.sourceRow) {
+    return `ROW:${allocation.importSource}:${userId}:${allocation.sourceRow}`;
+  }
+  return `SINGLE:${allocation._id}`;
 };
 
 const buildAllocationRows = (allocations) => {
   const groups = new Map();
 
   for (const allocation of allocations) {
-    const userId = allocation.allocatedTo?._id || allocation.allocatedTo || 'unknown';
-    const key =
-      allocation.importRowKey ||
-      (allocation.importSource && allocation.sourceRow
-        ? `ROW:${allocation.importSource}:${userId}:${allocation.sourceRow}`
-        : `SINGLE:${allocation._id}`);
+    const key = allocationGroupKey(allocation);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(allocation);
   }
@@ -75,11 +138,18 @@ const buildAllocationRows = (allocations) => {
       (a, b) => new Date(b.allocationDate || b.createdAt || 0) - new Date(a.allocationDate || a.createdAt || 0)
     );
     const primary = sorted[0];
-    const details = asDetails(primary.sourceDetails);
+    const details = mergeSourceDetails(sorted);
     const byKind = {};
     for (const item of sorted) {
       const kind = inferComponentKind(item);
-      if (!byKind[kind]) byKind[kind] = item;
+      const existing = byKind[kind];
+      if (!existing) {
+        byKind[kind] = item;
+        continue;
+      }
+      const existingActive = ACTIVE_ROW_STATUSES.has(existing.status);
+      const itemActive = ACTIVE_ROW_STATUSES.has(item.status);
+      if (itemActive && !existingActive) byKind[kind] = item;
     }
 
     const statuses = sorted.map((item) => item.status);
@@ -89,7 +159,17 @@ const buildAllocationRows = (allocations) => {
         ? 'active'
         : statuses.includes('returned')
           ? 'returned'
-          : primary.status;
+          : statuses.includes('replaced')
+            ? 'replaced'
+            : primary.status;
+
+    const anyDeviceCode = sorted
+      .map((item) => {
+        const kind = inferComponentKind(item);
+        if (PERIPHERAL_KINDS.has(kind)) return null;
+        return item.item?.bylineDeviceId || item.item?.deviceId || item.itemCode || null;
+      })
+      .find(Boolean);
 
     return {
       id: key,
@@ -98,50 +178,82 @@ const buildAllocationRows = (allocations) => {
       primary,
       status,
       allocationDate: primary.allocationDate || primary.createdAt,
-      deviceId:
-        details['Device ID'] ||
-        byKind.cpu?.item?.bylineDeviceId ||
-        byKind.cpu?.itemCode ||
-        primary.itemCode ||
-        '—',
-      employeeCode:
-        details['Employee Code'] ||
-        primary.allocatedTo?.referenceCode ||
-        primary.allocatedTo?.employeeId ||
-        '—',
-      employeeName:
-        details['Employee Name'] ||
-        primary.allocatedTo?.name ||
-        primary.allocatedToName ||
-        'Unknown',
-      role: details.Role || primary.allocatedTo?.department || '—',
-      device:
-        details.Device ||
-        byKind.cpu?.item?.deviceType ||
-        byKind.cpu?.item?.category ||
-        (byKind.cpu ? 'DESKTOP' : '—'),
-      monitorMake: details['Monitor make'] || byKind.monitor?.item?.brand || '—',
-      monitorSerial:
-        details['Monitor Serial No'] || byKind.monitor?.item?.serialNumber || '—',
-      keyboardMake: details['Keyboard make'] || byKind.keyboard?.item?.brand || '—',
-      keyboardSerial:
-        details['KB Serial No'] || byKind.keyboard?.item?.serialNumber || '—',
-      mouseMake: details['Mouse make'] || byKind.mouse?.item?.brand || '—',
-      mouseSerial: details['Mouse Serial No'] || byKind.mouse?.item?.serialNumber || '—',
-      cpuBox: details['CPU Box'] || byKind.cpu?.item?.brand || byKind.cpu?.itemName || '—',
-      cpuSerial: details['CPU Serial No'] || byKind.cpu?.item?.serialNumber || '—',
-      processor: details.Processor || byKind.cpu?.item?.specifications?.processor || '—',
-      gpu:
-        details.GPU ||
-        byKind.cpu?.item?.specifications?.gpu ||
-        byKind.cpu?.item?.specifications?.['Graphic Card'] ||
-        '—',
-      ram: details.RAM || byKind.cpu?.item?.specifications?.ram || '—',
-      hdd:
-        details.HDD ||
-        byKind.cpu?.item?.specifications?.storage ||
-        byKind.cpu?.item?.specifications?.hdd ||
-        '—',
+      deviceId: pickDisplay(
+        details['Device ID'],
+        byKind.cpu?.item?.bylineDeviceId,
+        byKind.cpu?.itemCode,
+        anyDeviceCode,
+        byKind.other?.itemCode,
+        primary.itemCode
+      ),
+      employeeCode: pickDisplay(
+        details['Employee Code'],
+        primary.allocatedTo?.referenceCode,
+        primary.allocatedTo?.employeeId
+      ),
+      employeeName: pickDisplay(
+        details['Employee Name'],
+        primary.allocatedTo?.name,
+        primary.allocatedToName,
+        'Unknown'
+      ),
+      role: pickDisplay(details.Role, primary.allocatedTo?.department),
+      device: pickDisplay(
+        details.Device,
+        byKind.cpu?.item?.deviceType,
+        byKind.cpu?.item?.category,
+        byKind.other?.item?.deviceType,
+        byKind.cpu ? 'DESKTOP' : null
+      ),
+      monitorMake: pickDisplay(details['Monitor make'], byKind.monitor?.item?.brand),
+      monitorSerial: pickDisplay(
+        details['Monitor Serial No'],
+        byKind.monitor?.item?.serialNumber
+      ),
+      keyboardMake: pickDisplay(details['Keyboard make'], byKind.keyboard?.item?.brand),
+      keyboardSerial: pickDisplay(
+        details['KB Serial No'],
+        byKind.keyboard?.item?.serialNumber
+      ),
+      mouseMake: pickDisplay(details['Mouse make'], byKind.mouse?.item?.brand),
+      mouseSerial: pickDisplay(
+        details['Mouse Serial No'],
+        byKind.mouse?.item?.serialNumber
+      ),
+      mobileMake: pickDisplay(
+        details['Mobile make'],
+        details['Mobile Make'],
+        byKind.mobile?.item?.brand,
+        byKind.mobile?.itemName
+      ),
+      mobileSerial: pickDisplay(
+        details['Mobile Serial No'],
+        details['Mobile Serial Number'],
+        byKind.mobile?.item?.serialNumber,
+        byKind.mobile?.item?.bylineDeviceId,
+        byKind.mobile?.itemCode
+      ),
+      cpuBox: pickDisplay(
+        details['CPU Box'],
+        byKind.cpu?.item?.brand,
+        byKind.cpu?.itemName
+      ),
+      cpuSerial: pickDisplay(details['CPU Serial No'], byKind.cpu?.item?.serialNumber),
+      processor: pickDisplay(
+        details.Processor,
+        byKind.cpu?.item?.specifications?.processor
+      ),
+      gpu: pickDisplay(
+        details.GPU,
+        byKind.cpu?.item?.specifications?.gpu,
+        byKind.cpu?.item?.specifications?.['Graphic Card']
+      ),
+      ram: pickDisplay(details.RAM, byKind.cpu?.item?.specifications?.ram),
+      hdd: pickDisplay(
+        details.HDD,
+        byKind.cpu?.item?.specifications?.storage,
+        byKind.cpu?.item?.specifications?.hdd
+      ),
       componentCount: sorted.length,
     };
   });
@@ -161,6 +273,8 @@ const ROW_SEARCH_FIELDS = [
   'keyboardSerial',
   'mouseMake',
   'mouseSerial',
+  'mobileMake',
+  'mobileSerial',
   'cpuBox',
   'cpuSerial',
   'processor',
@@ -215,6 +329,7 @@ const sortAllocationRows = (rows, sortBy, sortOrder) =>
 export function AllocationsPage() {
   const { isAdmin, isManager, isStaff } = useAuth();
   const canManage = isAdmin || isManager;
+  const tableScrollRef = useDragScroll();
   const [allocations, setAllocations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -414,12 +529,14 @@ export function AllocationsPage() {
         return 'warning';
       case 'returned':
         return 'info';
+      case 'replaced':
+        return 'warning';
       case 'overdue':
         return 'danger';
       case 'cancelled':
-        return 'default';
+        return 'gray';
       default:
-        return 'default';
+        return 'gray';
     }
   };
 
@@ -672,6 +789,7 @@ export function AllocationsPage() {
                     { value: 'all', label: 'All' },
                     { value: 'active', label: 'Active' },
                     { value: 'returned', label: 'Returned' },
+                    { value: 'replaced', label: 'Replaced' },
                     { value: 'overdue', label: 'Overdue' },
                     { value: 'cancelled', label: 'Cancelled' },
                   ].map((option) => (
@@ -743,7 +861,12 @@ export function AllocationsPage() {
           />
         ) : (
           <Card padding={false}>
-            <div className="overflow-x-auto">
+            <div
+              ref={tableScrollRef}
+              className="overflow-x-auto overscroll-x-contain select-none active:cursor-grabbing"
+              style={{ WebkitOverflowScrolling: 'touch' }}
+              title="Click and drag sideways to scroll"
+            >
               <table className="min-w-max w-full divide-y divide-surface-border text-sm">
                 <thead>
                   <tr className="bg-surface-muted text-left text-xs">
@@ -759,6 +882,8 @@ export function AllocationsPage() {
                     {renderSortHeader('KB Serial No', 'keyboardSerial')}
                     {renderSortHeader('Mouse make', 'mouseMake')}
                     {renderSortHeader('Mouse Serial No', 'mouseSerial')}
+                    {renderSortHeader('Mobile make', 'mobileMake')}
+                    {renderSortHeader('Mobile Serial No', 'mobileSerial')}
                     {renderSortHeader('CPU Box', 'cpuBox')}
                     {renderSortHeader('CPU Serial No', 'cpuSerial')}
                     {renderSortHeader('Processor', 'processor')}
@@ -775,9 +900,25 @@ export function AllocationsPage() {
                 </thead>
                 <tbody className="divide-y divide-surface-border bg-surface-raised">
                   {allocationRows.map((row) => (
-                    <tr key={row.id} className="hover:bg-surface-muted/40">
+                    <tr
+                      key={row.id}
+                      className="cursor-pointer hover:bg-surface-muted/60"
+                      title={`View details for ${row.employeeName}`}
+                      onClick={(event) => {
+                        if (
+                          event.target.closest(
+                            'button, a, input, label, [role="menuitem"], [role="checkbox"], [data-no-drag-scroll]'
+                          )
+                        ) {
+                          return;
+                        }
+                        setSelectedRow(row);
+                        setShowViewModal(true);
+                        closeActionMenu();
+                      }}
+                    >
                       {canManage && (
-                        <td className="px-3 py-2">
+                        <td className="px-3 py-2" data-no-drag-scroll>
                           <SelectableCheckbox
                             checked={isRowSelected(row)}
                             onChange={() => toggleRowSelection(row)}
@@ -798,6 +939,8 @@ export function AllocationsPage() {
                       <td className="whitespace-nowrap px-3 py-2">{row.keyboardSerial}</td>
                       <td className={`whitespace-nowrap px-3 py-2 ${MAKE_CELL}`}>{row.mouseMake}</td>
                       <td className="whitespace-nowrap px-3 py-2">{row.mouseSerial}</td>
+                      <td className={`whitespace-nowrap px-3 py-2 ${MAKE_CELL}`}>{row.mobileMake}</td>
+                      <td className="whitespace-nowrap px-3 py-2">{row.mobileSerial}</td>
                       <td className={`whitespace-nowrap px-3 py-2 ${MAKE_CELL}`}>{row.cpuBox}</td>
                       <td className="whitespace-nowrap px-3 py-2">{row.cpuSerial}</td>
                       <td className="max-w-[220px] truncate px-3 py-2" title={row.processor}>
@@ -814,7 +957,7 @@ export function AllocationsPage() {
                         </Badge>
                       </td>
                       {canManage && (
-                        <td className="whitespace-nowrap px-3 py-2">
+                        <td className="whitespace-nowrap px-3 py-2" data-no-drag-scroll>
                           <div className="relative">
                             <Button
                               variant="outline"
@@ -951,7 +1094,7 @@ export function AllocationsPage() {
                 allocation{filteredAllocations.length === 1 ? '' : 's'})
               </span>
               <span>
-                Sorted by{' '}
+                Click a row to view details · Drag the table to scroll · Sorted by{' '}
                 <span className="font-medium text-charcoal-700">
                   {sortBy === 'allocationDate'
                     ? 'Allocation date'
@@ -985,6 +1128,7 @@ export function AllocationsPage() {
       {showEditModal && selectedRow && (
         <EditAllocationRowModal
           row={selectedRow}
+          getStatusColor={getStatusColor}
           onClose={() => {
             setShowEditModal(false);
             setSelectedRow(null);
@@ -1143,6 +1287,27 @@ function ImportAllocationsModal({ onClose, onImported }) {
               ))}
             </div>
 
+            {result.skipped?.length > 0 && (
+              <div className="rounded-lg border border-surface-border bg-surface-muted px-3 py-2 text-sm text-charcoal-700">
+                {Object.entries(
+                  result.skipped.reduce((counts, row) => {
+                    const reason = row.message || 'Skipped';
+                    counts[reason] = (counts[reason] || 0) + 1;
+                    return counts;
+                  }, {})
+                ).map(([reason, count]) => (
+                  <p key={reason}>
+                    {count} skipped: {reason}
+                  </p>
+                ))}
+                {!replaceExisting && (
+                  <p className="mt-1 text-charcoal-500">
+                    Turn on Replace existing allocations to clear those assignments and import this file again.
+                  </p>
+                )}
+              </div>
+            )}
+
             {result.errors?.length > 0 && (
               <div className="max-h-64 overflow-y-auto rounded-lg border border-warning-200">
                 <div className="flex items-center gap-2 bg-warning-50 px-3 py-2 text-sm font-medium text-warning-800">
@@ -1220,6 +1385,9 @@ function CreateAllocationModal({ onClose, onSuccess }) {
   const [systems, setSystems] = useState([]);
   const [inventoryItems, setInventoryItems] = useState([]);
   const [loadingLists, setLoadingLists] = useState(true);
+  const [listError, setListError] = useState('');
+  const [userSearch, setUserSearch] = useState('');
+  const [itemSearch, setItemSearch] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [formData, setFormData] = useState({
@@ -1233,17 +1401,50 @@ function CreateAllocationModal({ onClose, onSuccess }) {
 
   useEffect(() => {
     const load = async () => {
+      setLoadingLists(true);
+      setListError('');
       try {
-        const [usersRes, workstationsRes, inventoryRes] = await Promise.all([
-          usersAPI.getAll({ limit: 200 }),
-          workstationsAPI.getAll({ limit: 200 }),
-          inventoryAPI.getAll({ limit: 200 }),
+        const [allUsers, allWorkstations, allInventory] = await Promise.all([
+          fetchAllPages(usersAPI.getAll, { sortBy: 'name', sortOrder: 'asc' }, { itemsKey: 'users' }),
+          fetchAllPages(
+            workstationsAPI.getAll,
+            { sortBy: 'systemId', sortOrder: 'asc' },
+            { itemsKey: 'workstations' }
+          ),
+          fetchAllPages(
+            inventoryAPI.getAll,
+            { sortBy: 'name', sortOrder: 'asc' },
+            { itemsKey: 'items' }
+          ),
         ]);
-        setUsers(usersRes.data.users || []);
-        setSystems(workstationsRes.data.workstations || []);
-        setInventoryItems(inventoryRes.data.items || []);
+
+        setUsers(
+          (allUsers || []).filter((user) => user.isActive !== false).sort((a, b) =>
+            String(a.name || '').localeCompare(String(b.name || ''), undefined, {
+              sensitivity: 'base',
+            })
+          )
+        );
+        const availableSystems = (allWorkstations || []).filter(
+          (kit) => !kit.assignedTo && String(kit.status || '').toLowerCase() !== 'retired'
+        );
+        const availableInventory = (allInventory || []).filter((item) => {
+          const status = String(item.assetStatus || item.status || '').toLowerCase();
+          return (
+            !status ||
+            status === 'available' ||
+            status === 'in-stock' ||
+            status === 'in stock'
+          );
+        });
+        setSystems(availableSystems);
+        setInventoryItems(availableInventory);
+        if (!availableSystems.length && availableInventory.length) {
+          setFormData((prev) => ({ ...prev, itemType: 'inventory', itemId: '' }));
+        }
       } catch (err) {
         console.error(err);
+        setListError(apiError(err, 'Failed to load employees and available items'));
       } finally {
         setLoadingLists(false);
       }
@@ -1251,42 +1452,157 @@ function CreateAllocationModal({ onClose, onSuccess }) {
     load();
   }, []);
 
+  const filteredUsers = useMemo(() => {
+    const q = userSearch.trim().toLowerCase();
+    if (!q) return users;
+    return users.filter((user) =>
+      [user.name, user.fullName, user.referenceCode, user.employeeId, user.email, user.department]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(q))
+    );
+  }, [users, userSearch]);
+
+  const filteredItems = useMemo(() => {
+    const q = itemSearch.trim().toLowerCase();
+    const source = formData.itemType === 'system' ? systems : inventoryItems;
+    if (!q) return source;
+    return source.filter((item) =>
+      [
+        item.name,
+        item.systemId,
+        item.workstationId,
+        item.itemCode,
+        item.bylineDeviceId,
+        item.serialNumber,
+        item.brand,
+        item.deviceType,
+        item.category,
+      ]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(q))
+    );
+  }, [formData.itemType, systems, inventoryItems, itemSearch]);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
     setError('');
 
+    if (!formData.allocatedTo) {
+      setError('Select an employee to assign to');
+      setLoading(false);
+      return;
+    }
+    if (!formData.itemId) {
+      setError('Select an item to allocate');
+      setLoading(false);
+      return;
+    }
+
     try {
-      const itemModel = formData.itemType === 'system' ? 'ITSystem' : 'InventoryItem';
+      const selectedUser = users.find((user) => user._id === formData.allocatedTo);
       const selectedItem =
         formData.itemType === 'system'
-          ? systems.find((s) => s._id === formData.itemId)
-          : inventoryItems.find((i) => i._id === formData.itemId);
+          ? systems.find((system) => system._id === formData.itemId)
+          : inventoryItems.find((item) => item._id === formData.itemId);
 
-      await allocationsAPI.create({
-        itemType: formData.itemType,
-        item: formData.itemId,
-        itemModel,
-        itemName: selectedItem?.name,
-        itemCode: selectedItem?.systemId || selectedItem?.itemCode,
-        allocatedTo: formData.allocatedTo,
-        quantity: Number(formData.quantity) || 1,
-        purpose: formData.purpose,
-        expectedReturnDate: formData.expectedReturnDate || undefined,
-        status: 'active',
-      });
+      if (formData.itemType === 'system') {
+        await workstationsAPI.allocate(formData.itemId, {
+          userId: formData.allocatedTo,
+          purpose: formData.purpose || 'Workstation allocation',
+          notes: formData.purpose || undefined,
+          acknowledge: true,
+        });
+      } else {
+        await allocationsAPI.create({
+          itemType: 'inventory',
+          item: formData.itemId,
+          itemModel: 'InventoryItem',
+          itemName: selectedItem?.name,
+          itemCode:
+            selectedItem?.bylineDeviceId ||
+            selectedItem?.itemCode ||
+            selectedItem?.serialNumber,
+          allocatedTo: formData.allocatedTo,
+          allocatedToName: selectedUser?.name,
+          quantity: Number(formData.quantity) || 1,
+          purpose: formData.purpose,
+          expectedReturnDate: formData.expectedReturnDate || undefined,
+          status: 'active',
+        });
+      }
       onSuccess();
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to create allocation');
+      setError(apiError(err, 'Failed to create allocation'));
     } finally {
       setLoading(false);
     }
   };
 
-  const itemOptions =
+  const itemOptions = filteredItems.map((item) => {
+    if (formData.itemType === 'system') {
+      const code = item.workstationId || item.systemId || 'Workstation';
+      return {
+        value: item._id,
+        label: `${code} — ${item.name || 'Unnamed'}${item.location ? ` (${item.location})` : ''}`,
+      };
+    }
+    const code =
+      item.bylineDeviceId || item.itemCode || item.serialNumber || item.deviceType || 'Item';
+    const brand = item.brand ? ` · ${item.brand}` : '';
+    return {
+      value: item._id,
+      label: `${code} — ${item.name || item.deviceType || 'Inventory'}${brand}`,
+    };
+  });
+
+  const formatUserOption = (user) => ({
+    value: user._id,
+    label: `${user.name || user.fullName || 'User'} (${user.referenceCode || user.employeeId || user.email || 'no code'})`,
+  });
+
+  const selectedUser = users.find((user) => user._id === formData.allocatedTo);
+  const userOptions = [
+    ...filteredUsers.map(formatUserOption),
+    ...(selectedUser && !filteredUsers.some((user) => user._id === selectedUser._id)
+      ? [formatUserOption(selectedUser)]
+      : []),
+  ];
+
+  const selectedItem =
     formData.itemType === 'system'
-      ? systems.map((s) => ({ value: s._id, label: `${s.systemId} — ${s.name}` }))
-      : inventoryItems.map((i) => ({ value: i._id, label: i.name }));
+      ? systems.find((system) => system._id === formData.itemId)
+      : inventoryItems.find((item) => item._id === formData.itemId);
+
+  const ensureSelectedItemOption = () => {
+    if (!selectedItem || itemOptions.some((option) => option.value === selectedItem._id)) {
+      return itemOptions;
+    }
+    if (formData.itemType === 'system') {
+      const code = selectedItem.workstationId || selectedItem.systemId || 'Workstation';
+      return [
+        ...itemOptions,
+        {
+          value: selectedItem._id,
+          label: `${code} — ${selectedItem.name || 'Unnamed'}`,
+        },
+      ];
+    }
+    const code =
+      selectedItem.bylineDeviceId ||
+      selectedItem.itemCode ||
+      selectedItem.serialNumber ||
+      'Item';
+    return [
+      ...itemOptions,
+      {
+        value: selectedItem._id,
+        label: `${code} — ${selectedItem.name || selectedItem.deviceType || 'Inventory'}`,
+      },
+    ];
+  };
+
+  const visibleItemOptions = ensureSelectedItemOption();
 
   return (
     <Modal isOpen onClose={onClose} title="Add Allocation" size="lg">
@@ -1294,6 +1610,11 @@ function CreateAllocationModal({ onClose, onSuccess }) {
         {error && (
           <div className="rounded-lg border border-danger-200 bg-danger-50 px-4 py-3 text-sm text-danger-700">
             {error}
+          </div>
+        )}
+        {listError && (
+          <div className="rounded-lg border border-warning-200 bg-warning-50 px-4 py-3 text-sm text-warning-800">
+            {listError}
           </div>
         )}
 
@@ -1310,17 +1631,38 @@ function CreateAllocationModal({ onClose, onSuccess }) {
                 setFormData({ ...formData, itemType: e.target.value, itemId: '' })
               }
               options={[
-                { value: 'system', label: 'IT System' },
+                { value: 'system', label: 'Workstation / IT System' },
                 { value: 'inventory', label: 'Inventory Item' },
               ]}
             />
 
+            <Input
+              label="Search items"
+              value={itemSearch}
+              onChange={(e) => setItemSearch(e.target.value)}
+              placeholder="Filter by ID, name, serial, brand…"
+            />
+
             <Select
-              label="Item"
+              label={formData.itemType === 'system' ? 'Unassigned workstation' : 'Available inventory item'}
               value={formData.itemId}
               onChange={(e) => setFormData({ ...formData, itemId: e.target.value })}
               required
-              options={[{ value: '', label: 'Select item' }, ...itemOptions]}
+              placeholder={
+                visibleItemOptions.length
+                  ? 'Select item'
+                  : formData.itemType === 'system'
+                    ? 'No unassigned workstations available'
+                    : 'No available inventory items'
+              }
+              options={visibleItemOptions}
+            />
+
+            <Input
+              label="Search employees"
+              value={userSearch}
+              onChange={(e) => setUserSearch(e.target.value)}
+              placeholder="Filter by name, employee code, email…"
             />
 
             <Select
@@ -1328,23 +1670,26 @@ function CreateAllocationModal({ onClose, onSuccess }) {
               value={formData.allocatedTo}
               onChange={(e) => setFormData({ ...formData, allocatedTo: e.target.value })}
               required
-              options={[
-                { value: '', label: 'Select user' },
-                ...users.map((u) => ({
-                  value: u._id,
-                  label: `${u.fullName || u.name} (${u.referenceCode || u.email})`,
-                })),
-              ]}
+              placeholder={
+                userOptions.length
+                  ? 'Select employee'
+                  : users.length
+                    ? 'No employees match your search'
+                    : 'No employees found'
+              }
+              options={userOptions}
             />
 
-            <Input
-              label="Quantity"
-              type="number"
-              min="1"
-              value={formData.quantity}
-              onChange={(e) => setFormData({ ...formData, quantity: e.target.value })}
-              required
-            />
+            {formData.itemType === 'inventory' && (
+              <Input
+                label="Quantity"
+                type="number"
+                min="1"
+                value={formData.quantity}
+                onChange={(e) => setFormData({ ...formData, quantity: e.target.value })}
+                required
+              />
+            )}
 
             <Input
               label="Expected Return Date"
@@ -1360,7 +1705,14 @@ function CreateAllocationModal({ onClose, onSuccess }) {
               value={formData.purpose}
               onChange={(e) => setFormData({ ...formData, purpose: e.target.value })}
               rows={3}
+              placeholder="Why is this being allocated?"
             />
+
+            <p className="text-xs text-charcoal-500">
+              Showing {filteredUsers.length} employee{filteredUsers.length === 1 ? '' : 's'} and{' '}
+              {filteredItems.length} available item{filteredItems.length === 1 ? '' : 's'}.
+              Already-assigned assets are hidden so you can allocate cleanly to existing users.
+            </p>
           </>
         )}
 
@@ -1368,7 +1720,16 @@ function CreateAllocationModal({ onClose, onSuccess }) {
           <Button variant="outline" onClick={onClose} disabled={loading}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary" loading={loading} disabled={loadingLists}>
+          <Button
+            type="submit"
+            variant="primary"
+            loading={loading}
+            disabled={
+              loadingLists ||
+              !users.length ||
+              (formData.itemType === 'system' ? !systems.length : !inventoryItems.length)
+            }
+          >
             Create Allocation
           </Button>
         </div>
@@ -1397,7 +1758,19 @@ function ViewAllocationRowModal({ row, getStatusColor, onClose }) {
   };
 
   return (
-    <Modal isOpen onClose={onClose} title="Allocation Row Details" size="xl">
+    <Modal
+      isOpen
+      onClose={onClose}
+      title={`Allocation details · ${row.employeeName}`}
+      size="full"
+      footer={
+        <div className="ml-auto">
+          <Button variant="outline" onClick={onClose}>
+            Close
+          </Button>
+        </div>
+      }
+    >
       <div className="space-y-5">
         <div className="flex flex-wrap items-center gap-3">
           <Badge variant={getStatusColor(row.status)}>{row.status}</Badge>
@@ -1410,57 +1783,66 @@ function ViewAllocationRowModal({ row, getStatusColor, onClose }) {
           </span>
         </div>
 
-        <div>
-          <h4 className="mb-3 font-semibold text-charcoal-800">Employee / Workstation</h4>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <EditSection title="Employee / Workstation">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             <DetailField label="Device ID" value={row.deviceId} />
             <DetailField label="Employee Code" value={row.employeeCode} />
             <DetailField label="Employee Name" value={row.employeeName} />
             <DetailField label="Role" value={row.role} />
             <DetailField label="Device" value={row.device} />
           </div>
-        </div>
+        </EditSection>
 
-        <div className="border-t border-surface-border pt-4">
-          <h4 className="mb-3 font-semibold text-charcoal-800">Components</h4>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <EditSection title="Peripherals">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             <DetailField label="Monitor make" value={row.monitorMake} />
             <DetailField label="Monitor Serial No" value={row.monitorSerial} />
             <DetailField label="Keyboard make" value={row.keyboardMake} />
             <DetailField label="KB Serial No" value={row.keyboardSerial} />
             <DetailField label="Mouse make" value={row.mouseMake} />
             <DetailField label="Mouse Serial No" value={row.mouseSerial} />
+          </div>
+        </EditSection>
+
+        <EditSection title="Mobile" accent>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <DetailField label="Mobile make" value={row.mobileMake} />
+            <DetailField label="Mobile Serial No" value={row.mobileSerial} />
+          </div>
+        </EditSection>
+
+        <EditSection title="CPU & specifications">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             <DetailField label="CPU Box" value={row.cpuBox} />
             <DetailField label="CPU Serial No" value={row.cpuSerial} />
-          </div>
-        </div>
-
-        <div className="border-t border-surface-border pt-4">
-          <h4 className="mb-3 font-semibold text-charcoal-800">Specifications</h4>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <DetailField label="Processor" value={row.processor} />
             <DetailField label="GPU" value={row.gpu} />
             <DetailField label="RAM" value={row.ram} />
             <DetailField label="HDD" value={row.hdd} />
           </div>
-        </div>
+        </EditSection>
 
-        <div className="border-t border-surface-border pt-4">
-          <h4 className="mb-3 font-semibold text-charcoal-800">Linked Assets</h4>
+        <EditSection title="Linked assets">
           <div className="overflow-x-auto rounded-lg border border-surface-border">
             <table className="min-w-full divide-y divide-surface-border text-sm">
               <thead className="bg-surface-muted">
                 <tr>
-                  <th className="px-3 py-2 text-left text-xs font-medium uppercase text-charcoal-500">
+                  <th className="px-3 py-2.5 text-left text-xs font-medium uppercase tracking-wide text-charcoal-500">
                     Component
                   </th>
-                  <th className="px-3 py-2 text-left text-xs font-medium uppercase text-charcoal-500">
-                    Device Code
+                  <th className="px-3 py-2.5 text-left text-xs font-medium uppercase tracking-wide text-charcoal-500">
+                    Name
                   </th>
-                  <th className="px-3 py-2 text-left text-xs font-medium uppercase text-charcoal-500">
+                  <th className="px-3 py-2.5 text-left text-xs font-medium uppercase tracking-wide text-charcoal-500">
+                    Device code
+                  </th>
+                  <th className="px-3 py-2.5 text-left text-xs font-medium uppercase tracking-wide text-charcoal-500">
                     Serial
                   </th>
-                  <th className="px-3 py-2 text-left text-xs font-medium uppercase text-charcoal-500">
+                  <th className="px-3 py-2.5 text-left text-xs font-medium uppercase tracking-wide text-charcoal-500">
+                    Brand
+                  </th>
+                  <th className="px-3 py-2.5 text-left text-xs font-medium uppercase tracking-wide text-charcoal-500">
                     Status
                   </th>
                 </tr>
@@ -1468,21 +1850,24 @@ function ViewAllocationRowModal({ row, getStatusColor, onClose }) {
               <tbody className="divide-y divide-surface-border">
                 {row.allocations.map((allocation) => (
                   <tr key={allocation._id}>
-                    <td className="px-3 py-2">
-                      {allocation.componentKind ||
-                        allocation.itemName ||
-                        allocation.itemType ||
-                        '—'}
+                    <td className="whitespace-nowrap px-3 py-2.5 font-medium text-charcoal-800">
+                      {formatLinkedComponentLabel(allocation)}
                     </td>
-                    <td className="px-3 py-2">
+                    <td className="px-3 py-2.5">
+                      {allocation.itemName || allocation.item?.name || '—'}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5 font-mono text-xs">
                       {allocation.item?.bylineDeviceId ||
                         allocation.itemCode ||
                         '—'}
                     </td>
-                    <td className="px-3 py-2">
+                    <td className="whitespace-nowrap px-3 py-2.5 font-mono text-xs">
                       {allocation.item?.serialNumber || '—'}
                     </td>
-                    <td className="px-3 py-2">
+                    <td className="whitespace-nowrap px-3 py-2.5">
+                      {allocation.item?.brand || '—'}
+                    </td>
+                    <td className="px-3 py-2.5">
                       <Badge variant={getStatusColor(allocation.status)} size="sm">
                         {allocation.status}
                       </Badge>
@@ -1492,211 +1877,708 @@ function ViewAllocationRowModal({ row, getStatusColor, onClose }) {
               </tbody>
             </table>
           </div>
-        </div>
-
-        <div className="flex justify-end pt-2">
-          <Button variant="outline" onClick={onClose}>
-            Close
-          </Button>
-        </div>
+        </EditSection>
       </div>
     </Modal>
   );
 }
 
-function EditAllocationRowModal({ row, onClose, onSuccess, onDelete }) {
+function EditSection({ title, description, children, accent = false }) {
+  return (
+    <section
+      className={`rounded-xl border-2 p-4 sm:p-5 ${
+        accent
+          ? 'border-charcoal-300 bg-charcoal-50'
+          : 'border-charcoal-200 bg-white'
+      }`}
+    >
+      <div className="mb-4 border-b border-charcoal-200 pb-3">
+        <h4 className="text-sm font-bold uppercase tracking-wide text-charcoal-900">
+          {title}
+        </h4>
+        {description && (
+          <p className="mt-1 text-sm text-charcoal-600">{description}</p>
+        )}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function DerivedMeta({ items = [] }) {
+  const visible = items.filter((item) => item?.value);
+  if (!visible.length) {
+    return (
+      <p className="text-sm text-charcoal-500">No inventory item selected.</p>
+    );
+  }
+  return (
+    <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+      {visible.map((item) => (
+        <div
+          key={item.label}
+          className="rounded-lg border border-charcoal-200 bg-charcoal-50 px-3 py-2"
+        >
+          <dt className="text-[11px] font-semibold uppercase tracking-wide text-charcoal-600">
+            {item.label}
+          </dt>
+          <dd className="mt-0.5 break-all text-sm font-medium text-charcoal-900">
+            {item.value}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+const COMPONENT_KIND_LABELS = {
+  monitor: 'Monitor',
+  keyboard: 'Keyboard',
+  mouse: 'Mouse',
+  mobile: 'Mobile',
+  cpu: 'CPU',
+  ups: 'UPS',
+  other: 'Other',
+};
+
+const EDIT_INVENTORY_SLOTS = [
+  {
+    kind: 'monitor',
+    section: 'peripherals',
+    makeKey: 'monitorMake',
+    serialKey: 'monitorSerial',
+    makeLabel: 'Monitor make',
+    serialLabel: 'Monitor Serial No',
+  },
+  {
+    kind: 'keyboard',
+    section: 'peripherals',
+    makeKey: 'keyboardMake',
+    serialKey: 'keyboardSerial',
+    makeLabel: 'Keyboard make',
+    serialLabel: 'KB Serial No',
+  },
+  {
+    kind: 'mouse',
+    section: 'peripherals',
+    makeKey: 'mouseMake',
+    serialKey: 'mouseSerial',
+    makeLabel: 'Mouse make',
+    serialLabel: 'Mouse Serial No',
+  },
+  {
+    kind: 'mobile',
+    section: 'mobile',
+    makeKey: 'mobileMake',
+    serialKey: 'mobileSerial',
+    makeLabel: 'Mobile make',
+    serialLabel: 'Mobile Serial No',
+  },
+  {
+    kind: 'cpu',
+    section: 'cpu',
+    makeKey: 'cpuBox',
+    serialKey: 'cpuSerial',
+    makeLabel: 'CPU Box',
+    serialLabel: 'CPU Serial No',
+  },
+];
+
+const isInventoryAvailable = (item) => {
+  const status = String(item?.assetStatus || item?.status || '').toLowerCase();
+  return !status || status === 'available' || status === 'in-stock' || status === 'in stock';
+};
+
+const inferInventoryItemKind = (item) => {
+  const text = `${item?.deviceType || ''} ${item?.category || ''} ${item?.name || ''}`.toLowerCase();
+  if (text.includes('monitor')) return 'monitor';
+  if (text.includes('keyboard')) return 'keyboard';
+  if (text.includes('mouse')) return 'mouse';
+  if (
+    text.includes('mobile') ||
+    text.includes('phone') ||
+    text.includes('smartphone') ||
+    text.includes('iphone') ||
+    text.includes('android')
+  ) {
+    return 'mobile';
+  }
+  if (
+    text.includes('cpu') ||
+    text.includes('cabinet') ||
+    text.includes('desktop') ||
+    text.includes('laptop') ||
+    text.includes('all in one')
+  ) {
+    return 'cpu';
+  }
+  if (text.includes('ups')) return 'ups';
+  return 'other';
+};
+
+const inventoryItemId = (allocation) => {
+  if (!allocation) return '';
+  return String(allocation.item?._id || allocation.item || '');
+};
+
+const formatInventoryOptionLabel = (item) => {
+  const code =
+    item.bylineDeviceId || item.itemCode || item.serialNumber || item.deviceType || 'Item';
+  const brand = item.brand ? ` · ${item.brand}` : '';
+  const serial = item.serialNumber ? ` · SN ${item.serialNumber}` : '';
+  return `${code} — ${item.name || item.deviceType || 'Inventory'}${brand}${serial}`;
+};
+
+const derivedFieldsFromInventoryItem = (item, kind) => {
+  if (!item) {
+    return {
+      make: '',
+      serial: '',
+      deviceId: '',
+      device: '',
+      processor: '',
+      gpu: '',
+      ram: '',
+      hdd: '',
+    };
+  }
+
+  const specs = item.specifications || {};
+  const base = {
+    make: item.brand || item.name || '',
+    serial: item.serialNumber || '',
+    deviceId: item.bylineDeviceId || item.deviceId || item.itemCode || '',
+    device: item.deviceType || '',
+    processor: specs.processor || '',
+    gpu: specs.gpu || specs['Graphic Card'] || '',
+    ram: specs.ram || '',
+    hdd: specs.storage || specs.hdd || '',
+  };
+
+  if (kind === 'mobile') {
+    return {
+      ...base,
+      make: item.brand || item.name || '',
+      serial: item.serialNumber || item.bylineDeviceId || item.itemCode || '',
+    };
+  }
+
+  if (kind === 'cpu') {
+    return {
+      ...base,
+      make: item.brand || item.name || '',
+    };
+  }
+
+  return base;
+};
+
+const activeAllocationsByKind = (allocations = []) => {
+  const map = {};
+  for (const allocation of allocations) {
+    if (!ACTIVE_ROW_STATUSES.has(allocation.status)) continue;
+    const kind = inferComponentKind(allocation);
+    if (!map[kind]) map[kind] = allocation;
+  }
+  return map;
+};
+
+function formatLinkedComponentLabel(allocation) {
+  const kind = inferComponentKind(allocation);
+  return (
+    COMPONENT_KIND_LABELS[kind] ||
+    allocation.componentKind ||
+    allocation.item?.deviceType ||
+    allocation.itemName ||
+    allocation.itemType ||
+    'Asset'
+  );
+}
+
+function InventorySlotPicker({
+  label,
+  kind,
+  selectedItemId,
+  onSelect,
+  inventoryItems,
+  currentItem,
+  selectedItem,
+  search,
+  onSearchChange,
+  isReplacing,
+  details = [],
+}) {
+  const options = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = (inventoryItems || []).filter((item) => {
+      if (inferInventoryItemKind(item) !== kind) return false;
+      const isCurrent = currentItem && String(item._id) === String(currentItem._id);
+      if (!isCurrent && !isInventoryAvailable(item)) return false;
+      if (!q) return true;
+      return [
+        item.name,
+        item.itemCode,
+        item.bylineDeviceId,
+        item.serialNumber,
+        item.brand,
+        item.deviceType,
+        item.category,
+      ]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(q));
+    });
+
+    if (
+      currentItem &&
+      !list.some((item) => String(item._id) === String(currentItem._id)) &&
+      inferInventoryItemKind(currentItem) === kind
+    ) {
+      list.unshift(currentItem);
+    }
+
+    return list.map((item) => ({
+      value: String(item._id),
+      label: formatInventoryOptionLabel(item),
+    }));
+  }, [inventoryItems, kind, search, currentItem]);
+
+  const derived = selectedItem
+    ? derivedFieldsFromInventoryItem(selectedItem, kind)
+    : { make: '', serial: '', deviceId: '' };
+
+  return (
+    <div
+      className={`rounded-xl border-2 p-3.5 ${
+        isReplacing
+          ? 'border-warning-500 bg-warning-50'
+          : 'border-charcoal-300 bg-white'
+      }`}
+    >
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h5 className="text-sm font-bold text-charcoal-900">{label}</h5>
+        {isReplacing ? (
+          <Badge variant="warning" size="sm">
+            will replace current
+          </Badge>
+        ) : selectedItemId ? (
+          <Badge variant="success" size="sm">
+            from inventory
+          </Badge>
+        ) : (
+          <Badge variant="gray" size="sm">
+            not assigned
+          </Badge>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1.4fr)]">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal-500" />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => onSearchChange(e.target.value)}
+            placeholder="Filter inventory…"
+            aria-label={`Filter ${label} inventory`}
+            className="input border-charcoal-300 pl-9 font-medium text-charcoal-900 placeholder:text-charcoal-400"
+          />
+        </div>
+        <select
+          value={selectedItemId}
+          onChange={(e) => onSelect(e.target.value)}
+          aria-label={`Select ${label} from IT inventory`}
+          className="input border-charcoal-300 font-medium text-charcoal-900"
+        >
+          <option value="">
+            {options.length
+              ? `Select ${label.toLowerCase()}…`
+              : `No available ${label.toLowerCase()}`}
+          </option>
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+          {selectedItemId &&
+            !options.some((option) => option.value === selectedItemId) && (
+              <option value={selectedItemId}>Current selection</option>
+            )}
+        </select>
+      </div>
+
+      {(derived.make || derived.serial || details.some((item) => item?.value)) && (
+        <div className="mt-3 flex flex-wrap gap-2 border-t border-charcoal-200 pt-3">
+          {derived.make && (
+            <span className="inline-flex max-w-full items-center rounded-md border border-charcoal-300 bg-charcoal-100 px-2.5 py-1 text-xs font-semibold text-charcoal-900">
+              {derived.make}
+            </span>
+          )}
+          {derived.serial && (
+            <span className="inline-flex max-w-full items-center rounded-md border border-charcoal-300 bg-charcoal-100 px-2.5 py-1 font-mono text-xs font-semibold text-charcoal-900">
+              SN {derived.serial}
+            </span>
+          )}
+          {derived.deviceId && kind === 'cpu' && (
+            <span className="inline-flex max-w-full items-center rounded-md border border-charcoal-300 bg-charcoal-100 px-2.5 py-1 font-mono text-xs font-semibold text-charcoal-900">
+              {derived.deviceId}
+            </span>
+          )}
+          {details
+            .filter((item) => item?.value)
+            .map((item) => (
+              <span
+                key={item.label}
+                className="inline-flex max-w-full items-center rounded-md border border-charcoal-300 bg-charcoal-100 px-2.5 py-1 text-xs font-semibold text-charcoal-900"
+                title={`${item.label}: ${item.value}`}
+              >
+                <span className="mr-1 text-charcoal-600">{item.label}:</span>
+                {item.value}
+              </span>
+            ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function EditAllocationRowModal({ row, onClose, onSuccess, onDelete, getStatusColor }) {
+  const currentUserId =
+    row.primary?.allocatedTo?._id || row.primary?.allocatedTo || '';
+  const activeByKind = useMemo(
+    () => activeAllocationsByKind(row.allocations),
+    [row.allocations]
+  );
+
+  const initialSlotSelections = useMemo(() => {
+    const next = {};
+    for (const slot of EDIT_INVENTORY_SLOTS) {
+      next[slot.kind] = inventoryItemId(activeByKind[slot.kind]) || '';
+    }
+    return next;
+  }, [activeByKind]);
+
+  const [users, setUsers] = useState([]);
+  const [inventoryItems, setInventoryItems] = useState([]);
+  const [userSearch, setUserSearch] = useState('');
+  const [slotSearches, setSlotSearches] = useState({
+    cpu: '',
+    monitor: '',
+    keyboard: '',
+    mouse: '',
+    mobile: '',
+  });
+  const [slotSelections, setSlotSelections] = useState(initialSlotSelections);
+  const [loadingLists, setLoadingLists] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [formData, setFormData] = useState({
-    status: row.status || 'active',
+    status: row.status === 'replaced' ? 'active' : row.status || 'active',
+    allocatedTo: currentUserId,
     purpose: row.primary?.purpose || 'Imported allocation',
+    // Same workstation fields as Allocation details (row sourceDetails), not CPU inventory codes.
     deviceId: row.deviceId === '—' ? '' : row.deviceId || '',
+    device: row.device === '—' ? '' : row.device || '',
     employeeCode: row.employeeCode === '—' ? '' : row.employeeCode || '',
     employeeName: row.employeeName === 'Unknown' ? '' : row.employeeName || '',
     role: row.role === '—' ? '' : row.role || '',
-    device: row.device === '—' ? '' : row.device || '',
-    monitorMake: row.monitorMake === '—' ? '' : row.monitorMake || '',
-    monitorSerial: row.monitorSerial === '—' ? '' : row.monitorSerial || '',
-    keyboardMake: row.keyboardMake === '—' ? '' : row.keyboardMake || '',
-    keyboardSerial: row.keyboardSerial === '—' ? '' : row.keyboardSerial || '',
-    mouseMake: row.mouseMake === '—' ? '' : row.mouseMake || '',
-    mouseSerial: row.mouseSerial === '—' ? '' : row.mouseSerial || '',
-    cpuBox: row.cpuBox === '—' ? '' : row.cpuBox || '',
-    cpuSerial: row.cpuSerial === '—' ? '' : row.cpuSerial || '',
-    processor: row.processor === '—' ? '' : row.processor || '',
-    gpu: row.gpu === '—' ? '' : row.gpu || '',
-    ram: row.ram === '—' ? '' : row.ram || '',
-    hdd: row.hdd === '—' ? '' : row.hdd || '',
   });
 
+  useEffect(() => {
+    setSlotSelections(initialSlotSelections);
+  }, [initialSlotSelections]);
+
+  useEffect(() => {
+    const load = async () => {
+      setLoadingLists(true);
+      try {
+        const [allUsers, allInventory] = await Promise.all([
+          fetchAllPages(
+            usersAPI.getAll,
+            { sortBy: 'name', sortOrder: 'asc' },
+            { itemsKey: 'users' }
+          ),
+          fetchAllPages(
+            inventoryAPI.getAll,
+            { sortBy: 'name', sortOrder: 'asc' },
+            { itemsKey: 'items' }
+          ),
+        ]);
+        setUsers((allUsers || []).filter((user) => user.isActive !== false));
+        setInventoryItems(allInventory || []);
+      } catch (err) {
+        console.error(err);
+        setError(apiError(err, 'Failed to load employees and IT inventory'));
+      } finally {
+        setLoadingLists(false);
+      }
+    };
+    load();
+  }, []);
+
   const setField = (key, value) => setFormData((prev) => ({ ...prev, [key]: value }));
+
+  const filteredUsers = useMemo(() => {
+    const q = userSearch.trim().toLowerCase();
+    if (!q) return users;
+    return users.filter((user) =>
+      [user.name, user.fullName, user.referenceCode, user.employeeId, user.email, user.department]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(q))
+    );
+  }, [users, userSearch]);
+
+  const resolveSelectedItem = useCallback(
+    (kind) => {
+      const selectedId = slotSelections[kind];
+      if (!selectedId) return null;
+      const fromInventory = inventoryItems.find(
+        (item) => String(item._id) === String(selectedId)
+      );
+      if (fromInventory) return fromInventory;
+      const current = activeByKind[kind]?.item;
+      if (current && String(current._id || current) === String(selectedId)) {
+        return typeof current === 'object' ? current : null;
+      }
+      return null;
+    },
+    [slotSelections, inventoryItems, activeByKind]
+  );
+
+  const derivedByKind = useMemo(() => {
+    const next = {};
+    for (const slot of EDIT_INVENTORY_SLOTS) {
+      next[slot.kind] = derivedFieldsFromInventoryItem(
+        resolveSelectedItem(slot.kind),
+        slot.kind
+      );
+    }
+    return next;
+  }, [resolveSelectedItem]);
+
+  const linkedAssets = useMemo(() => {
+    const order = ['cpu', 'monitor', 'keyboard', 'mouse', 'mobile', 'ups', 'other'];
+    const existing = [...(row.allocations || [])].map((allocation) => {
+      const kind = inferComponentKind(allocation);
+      const selectedId = slotSelections[kind];
+      const currentId = inventoryItemId(allocation);
+      const isActiveSlot = ACTIVE_ROW_STATUSES.has(allocation.status);
+      if (
+        isActiveSlot &&
+        selectedId &&
+        currentId &&
+        String(selectedId) !== String(currentId) &&
+        EDIT_INVENTORY_SLOTS.some((slot) => slot.kind === kind)
+      ) {
+        return { ...allocation, status: 'replaced', __pendingReplace: true };
+      }
+      return allocation;
+    });
+
+    const pendingAdds = [];
+    for (const slot of EDIT_INVENTORY_SLOTS) {
+      const selectedId = slotSelections[slot.kind];
+      const current = activeByKind[slot.kind];
+      if (!selectedId) continue;
+      if (current && String(inventoryItemId(current)) === String(selectedId)) continue;
+      if (current) {
+        const item = resolveSelectedItem(slot.kind);
+        if (!item) continue;
+        pendingAdds.push({
+          _id: `pending-${slot.kind}`,
+          status: 'active',
+          componentKind: slot.kind,
+          itemName: item.name,
+          itemCode: item.bylineDeviceId || item.itemCode || item.serialNumber,
+          item,
+          __pendingAdd: true,
+        });
+      } else {
+        const item = resolveSelectedItem(slot.kind);
+        if (!item) continue;
+        pendingAdds.push({
+          _id: `pending-${slot.kind}`,
+          status: 'active',
+          componentKind: slot.kind,
+          itemName: item.name,
+          itemCode: item.bylineDeviceId || item.itemCode || item.serialNumber,
+          item,
+          __pendingAdd: true,
+        });
+      }
+    }
+
+    return [...existing, ...pendingAdds].sort(
+      (a, b) =>
+        order.indexOf(inferComponentKind(a)) - order.indexOf(inferComponentKind(b)) ||
+        String(a.itemName || '').localeCompare(String(b.itemName || ''))
+    );
+  }, [row.allocations, slotSelections, activeByKind, resolveSelectedItem]);
+
+  const handleAssigneeChange = (userId) => {
+    const selected = users.find((user) => user._id === userId);
+    setFormData((prev) => ({
+      ...prev,
+      allocatedTo: userId,
+      employeeName: selected?.name || prev.employeeName,
+      employeeCode:
+        selected?.referenceCode || selected?.employeeId || prev.employeeCode,
+      role: selected?.department || prev.role,
+    }));
+  };
+
+  const handleSlotSelect = (kind, itemId) => {
+    setSlotSelections((prev) => ({ ...prev, [kind]: itemId }));
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
     setError('');
     try {
+      if (!formData.allocatedTo) {
+        throw new Error('Select an employee to assign this allocation to');
+      }
+
+      const cpuDerived = derivedByKind.cpu || {};
       const sourceDetails = {
-        'Device ID': formData.deviceId,
         'Employee Code': formData.employeeCode,
         'Employee Name': formData.employeeName,
         Role: formData.role,
+        // Keep kit-level workstation identity (matches Allocation details), not CPU item codes.
+        'Device ID': formData.deviceId,
         Device: formData.device,
-        'Monitor make': formData.monitorMake,
-        'Monitor Serial No': formData.monitorSerial,
-        'Keyboard make': formData.keyboardMake,
-        'KB Serial No': formData.keyboardSerial,
-        'Mouse make': formData.mouseMake,
-        'Mouse Serial No': formData.mouseSerial,
-        'CPU Box': formData.cpuBox,
-        'CPU Serial No': formData.cpuSerial,
-        Processor: formData.processor,
-        GPU: formData.gpu,
-        RAM: formData.ram,
-        HDD: formData.hdd,
+        'Monitor make': derivedByKind.monitor?.make,
+        'Monitor Serial No': derivedByKind.monitor?.serial,
+        'Keyboard make': derivedByKind.keyboard?.make,
+        'KB Serial No': derivedByKind.keyboard?.serial,
+        'Mouse make': derivedByKind.mouse?.make,
+        'Mouse Serial No': derivedByKind.mouse?.serial,
+        'Mobile make': derivedByKind.mobile?.make,
+        'Mobile Serial No': derivedByKind.mobile?.serial,
+        'CPU Box': cpuDerived.make,
+        'CPU Serial No': cpuDerived.serial,
+        Processor: cpuDerived.processor,
+        GPU: cpuDerived.gpu,
+        RAM: cpuDerived.ram,
+        HDD: cpuDerived.hdd,
       };
 
-      await allocationsAPI.bulkUpdate(row.allocationIds, {
-        status: formData.status,
+      const activeIds = (row.allocations || [])
+        .filter((allocation) => ACTIVE_ROW_STATUSES.has(allocation.status))
+        .map((allocation) => allocation._id);
+      const replacedAllocationIds = new Set();
+
+      // Replace / add inventory components first so status updates don't block replace.
+      for (const slot of EDIT_INVENTORY_SLOTS) {
+        const selectedId = slotSelections[slot.kind];
+        const current = activeByKind[slot.kind];
+        const currentId = inventoryItemId(current);
+
+        if (selectedId && currentId && String(selectedId) === String(currentId)) {
+          continue;
+        }
+
+        if (selectedId && currentId && String(selectedId) !== String(currentId)) {
+          await allocationsAPI.replaceItem(current._id, {
+            item: selectedId,
+            componentKind: slot.kind,
+            reason: `Replaced ${COMPONENT_KIND_LABELS[slot.kind] || slot.kind} from edit allocation`,
+            purpose: formData.purpose,
+          });
+          replacedAllocationIds.add(String(current._id));
+          continue;
+        }
+
+        if (selectedId && !currentId) {
+          const item = resolveSelectedItem(slot.kind);
+          await allocationsAPI.create({
+            itemType: 'inventory',
+            item: selectedId,
+            itemModel: 'InventoryItem',
+            itemName: item?.name,
+            itemCode:
+              item?.bylineDeviceId || item?.itemCode || item?.serialNumber,
+            allocatedTo: formData.allocatedTo,
+            componentKind: slot.kind,
+            purpose: formData.purpose || 'Imported allocation',
+            status: 'active',
+            sourceDetails: {
+              ...(formData.deviceId ? { 'Device ID': formData.deviceId } : {}),
+              ...(formData.device ? { Device: formData.device } : {}),
+            },
+          });
+        }
+      }
+
+      const idsToUpdate = activeIds.filter(
+        (id) => !replacedAllocationIds.has(String(id))
+      );
+
+      const updates = {
         purpose: formData.purpose,
         sourceDetails: Object.fromEntries(
           Object.entries(sourceDetails).filter(([, value]) => String(value || '').trim())
         ),
-      });
+      };
+
+      if (['active', 'returned', 'overdue', 'cancelled'].includes(formData.status)) {
+        updates.status = formData.status;
+      }
+
+      if (String(formData.allocatedTo) !== String(currentUserId)) {
+        updates.allocatedTo = formData.allocatedTo;
+      }
+
+      if (idsToUpdate.length) {
+        await allocationsAPI.bulkUpdate(idsToUpdate, updates);
+      }
+
       onSuccess();
     } catch (err) {
-      setError(
-        err.response?.data?.msg ||
-          err.response?.data?.message ||
-          'Failed to update allocation row'
-      );
+      setError(apiError(err, err.message || 'Failed to update allocation row'));
     } finally {
       setLoading(false);
     }
   };
 
+  const peripheralSlots = EDIT_INVENTORY_SLOTS.filter((slot) => slot.section === 'peripherals');
+  const mobileSlot = EDIT_INVENTORY_SLOTS.find((slot) => slot.section === 'mobile');
+  const cpuSlot = EDIT_INVENTORY_SLOTS.find((slot) => slot.section === 'cpu');
+  const cpuDerived = derivedByKind.cpu || {};
+
+  const isSlotReplacing = (kind) => {
+    const selectedId = slotSelections[kind];
+    const currentId = inventoryItemId(activeByKind[kind]);
+    return Boolean(selectedId && currentId && String(selectedId) !== String(currentId));
+  };
+
+  const renderSlotPicker = (slot, extraDetails = []) => (
+    <InventorySlotPicker
+      key={slot.kind}
+      label={COMPONENT_KIND_LABELS[slot.kind]}
+      kind={slot.kind}
+      selectedItemId={slotSelections[slot.kind] || ''}
+      onSelect={(value) => handleSlotSelect(slot.kind, value)}
+      inventoryItems={inventoryItems}
+      currentItem={activeByKind[slot.kind]?.item}
+      selectedItem={resolveSelectedItem(slot.kind)}
+      search={slotSearches[slot.kind] || ''}
+      onSearchChange={(value) =>
+        setSlotSearches((prev) => ({ ...prev, [slot.kind]: value }))
+      }
+      isReplacing={isSlotReplacing(slot.kind)}
+      details={extraDetails}
+    />
+  );
+
   return (
-    <Modal isOpen onClose={onClose} title="Edit Allocation Row" size="xl">
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {error && (
-          <div className="rounded-lg border border-danger-200 bg-danger-50 px-4 py-3 text-sm text-danger-700">
-            {error}
-          </div>
-        )}
-
-        <p className="text-sm text-charcoal-500">
-          Editing the full Excel-style row for {row.employeeName} ({row.componentCount}{' '}
-          linked assets).
-        </p>
-
-        <Select
-          label="Status"
-          value={formData.status}
-          onChange={(e) => setField('status', e.target.value)}
-          options={[
-            { value: 'active', label: 'Active' },
-            { value: 'returned', label: 'Returned' },
-            { value: 'overdue', label: 'Overdue' },
-            { value: 'cancelled', label: 'Cancelled' },
-          ]}
-        />
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <Input
-            label="Device ID"
-            value={formData.deviceId}
-            onChange={(e) => setField('deviceId', e.target.value)}
-          />
-          <Input
-            label="Employee Code"
-            value={formData.employeeCode}
-            onChange={(e) => setField('employeeCode', e.target.value)}
-          />
-          <Input
-            label="Employee Name"
-            value={formData.employeeName}
-            onChange={(e) => setField('employeeName', e.target.value)}
-          />
-          <Input
-            label="Role"
-            value={formData.role}
-            onChange={(e) => setField('role', e.target.value)}
-          />
-          <Input
-            label="Device"
-            value={formData.device}
-            onChange={(e) => setField('device', e.target.value)}
-          />
-          <Input
-            label="Monitor make"
-            value={formData.monitorMake}
-            onChange={(e) => setField('monitorMake', e.target.value)}
-          />
-          <Input
-            label="Monitor Serial No"
-            value={formData.monitorSerial}
-            onChange={(e) => setField('monitorSerial', e.target.value)}
-          />
-          <Input
-            label="Keyboard make"
-            value={formData.keyboardMake}
-            onChange={(e) => setField('keyboardMake', e.target.value)}
-          />
-          <Input
-            label="KB Serial No"
-            value={formData.keyboardSerial}
-            onChange={(e) => setField('keyboardSerial', e.target.value)}
-          />
-          <Input
-            label="Mouse make"
-            value={formData.mouseMake}
-            onChange={(e) => setField('mouseMake', e.target.value)}
-          />
-          <Input
-            label="Mouse Serial No"
-            value={formData.mouseSerial}
-            onChange={(e) => setField('mouseSerial', e.target.value)}
-          />
-          <Input
-            label="CPU Box"
-            value={formData.cpuBox}
-            onChange={(e) => setField('cpuBox', e.target.value)}
-          />
-          <Input
-            label="CPU Serial No"
-            value={formData.cpuSerial}
-            onChange={(e) => setField('cpuSerial', e.target.value)}
-          />
-          <Input
-            label="Processor"
-            value={formData.processor}
-            onChange={(e) => setField('processor', e.target.value)}
-          />
-          <Input
-            label="GPU"
-            value={formData.gpu}
-            onChange={(e) => setField('gpu', e.target.value)}
-          />
-          <Input
-            label="RAM"
-            value={formData.ram}
-            onChange={(e) => setField('ram', e.target.value)}
-          />
-          <Input
-            label="HDD"
-            value={formData.hdd}
-            onChange={(e) => setField('hdd', e.target.value)}
-          />
-        </div>
-
-        <Textarea
-          label="Purpose"
-          value={formData.purpose}
-          onChange={(e) => setField('purpose', e.target.value)}
-          rows={2}
-        />
-
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+    <Modal
+      isOpen
+      onClose={onClose}
+      title={`Edit allocation · ${row.employeeName}`}
+      size="full"
+      footer={
+        <>
           <Button
             type="button"
             variant="danger"
@@ -1707,14 +2589,247 @@ function EditAllocationRowModal({ row, onClose, onSuccess, onDelete }) {
             Delete Row
           </Button>
           <div className="flex gap-3">
-            <Button variant="outline" onClick={onClose} disabled={loading}>
+            <Button type="button" variant="outline" onClick={onClose} disabled={loading}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary" loading={loading}>
+            <Button
+              type="submit"
+              form="edit-allocation-row-form"
+              variant="primary"
+              loading={loading}
+              disabled={loadingLists}
+            >
               Save Changes
             </Button>
           </div>
+        </>
+      }
+    >
+      <form id="edit-allocation-row-form" onSubmit={handleSubmit} className="space-y-5">
+        {error && (
+          <div className="rounded-lg border border-danger-200 bg-danger-50 px-4 py-3 text-sm text-danger-700">
+            {error}
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-charcoal-200 bg-charcoal-50 px-3 py-2 text-sm text-charcoal-800">
+          <Badge variant={getStatusColor?.(row.status) || 'gray'}>{row.status}</Badge>
+          <span className="font-medium">
+            {row.componentCount} linked asset{row.componentCount === 1 ? '' : 's'}
+          </span>
+          <span className="text-charcoal-400">·</span>
+          <span>
+            One inventory picker per component. Changing an item marks the previous one as
+            replaced.
+          </span>
         </div>
+
+        <EditSection
+          title="Assignment"
+          description="Status and employee for this allocation row."
+        >
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            <Select
+              label="Status"
+              value={formData.status}
+              onChange={(e) => setField('status', e.target.value)}
+              className="border-charcoal-300 font-medium"
+              options={[
+                { value: 'active', label: 'Active' },
+                { value: 'returned', label: 'Returned' },
+                { value: 'overdue', label: 'Overdue' },
+                { value: 'cancelled', label: 'Cancelled' },
+              ]}
+            />
+            <Input
+              label="Search employees"
+              value={userSearch}
+              onChange={(e) => setUserSearch(e.target.value)}
+              placeholder="Filter by name, employee code, email…"
+              className="border-charcoal-300 font-medium"
+            />
+            <Select
+              label="Assign To"
+              value={formData.allocatedTo}
+              onChange={(e) => handleAssigneeChange(e.target.value)}
+              required
+              disabled={loadingLists}
+              className="border-charcoal-300 font-medium"
+              placeholder={loadingLists ? 'Loading employees…' : 'Select employee'}
+              options={[
+                ...filteredUsers.map((user) => ({
+                  value: user._id,
+                  label: `${user.name || user.fullName || 'User'} (${user.referenceCode || user.employeeId || user.email || 'no code'})`,
+                })),
+                ...(formData.allocatedTo &&
+                !filteredUsers.some((user) => user._id === formData.allocatedTo)
+                  ? users
+                      .filter((user) => user._id === formData.allocatedTo)
+                      .map((user) => ({
+                        value: user._id,
+                        label: `${user.name || user.fullName || 'User'} (${user.referenceCode || user.employeeId || user.email || 'no code'})`,
+                      }))
+                  : []),
+              ]}
+            />
+          </div>
+        </EditSection>
+
+        <EditSection
+          title="Employee / Workstation"
+          description="Same workstation identity as Allocation details (not the CPU inventory code)."
+        >
+          <DerivedMeta
+            items={[
+              { label: 'Device ID', value: formData.deviceId },
+              { label: 'Employee Code', value: formData.employeeCode },
+              { label: 'Employee Name', value: formData.employeeName },
+              { label: 'Role', value: formData.role },
+              { label: 'Device', value: formData.device },
+            ]}
+          />
+        </EditSection>
+
+        <EditSection
+          title="Peripherals"
+          description="One inventory selection each for monitor, keyboard, and mouse."
+        >
+          {loadingLists ? (
+            <div className="flex justify-center py-6">
+              <Spinner />
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-3">
+              {peripheralSlots.map((slot) => renderSlotPicker(slot))}
+            </div>
+          )}
+        </EditSection>
+
+        <EditSection
+          title="Mobile"
+          description="Select a mobile from available IT inventory."
+          accent
+        >
+          {loadingLists ? (
+            <div className="flex justify-center py-4">
+              <Spinner />
+            </div>
+          ) : (
+            renderSlotPicker(mobileSlot)
+          )}
+        </EditSection>
+
+        <EditSection
+          title="CPU & specifications"
+          description="Select a CPU / system from IT inventory. Specs come from that item."
+        >
+          {loadingLists ? (
+            <div className="flex justify-center py-4">
+              <Spinner />
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {renderSlotPicker(cpuSlot, [
+                { label: 'CPU', value: cpuDerived.processor },
+                { label: 'GPU', value: cpuDerived.gpu },
+                { label: 'RAM', value: cpuDerived.ram },
+                { label: 'HDD', value: cpuDerived.hdd },
+              ])}
+            </div>
+          )}
+        </EditSection>
+
+        <EditSection
+          title="Linked assets"
+          description="Every inventory item on this employee row. Replaced components stay listed with status replaced."
+        >
+          <div className="overflow-x-auto rounded-lg border-2 border-charcoal-200">
+            <table className="min-w-full divide-y divide-charcoal-200 text-sm">
+              <thead className="bg-charcoal-100">
+                <tr>
+                  <th className="px-3 py-2.5 text-left text-xs font-bold uppercase tracking-wide text-charcoal-700">
+                    Component
+                  </th>
+                  <th className="px-3 py-2.5 text-left text-xs font-bold uppercase tracking-wide text-charcoal-700">
+                    Name
+                  </th>
+                  <th className="px-3 py-2.5 text-left text-xs font-bold uppercase tracking-wide text-charcoal-700">
+                    Device code
+                  </th>
+                  <th className="px-3 py-2.5 text-left text-xs font-bold uppercase tracking-wide text-charcoal-700">
+                    Serial
+                  </th>
+                  <th className="px-3 py-2.5 text-left text-xs font-bold uppercase tracking-wide text-charcoal-700">
+                    Brand
+                  </th>
+                  <th className="px-3 py-2.5 text-left text-xs font-bold uppercase tracking-wide text-charcoal-700">
+                    Status
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-charcoal-200 bg-white">
+                {linkedAssets.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={6}
+                      className="px-3 py-6 text-center text-sm text-charcoal-600"
+                    >
+                      No linked assets on this row.
+                    </td>
+                  </tr>
+                ) : (
+                  linkedAssets.map((allocation) => (
+                    <tr
+                      key={allocation._id}
+                      className={
+                        allocation.status === 'replaced'
+                          ? 'bg-warning-50 hover:bg-warning-100/70'
+                          : 'hover:bg-charcoal-50'
+                      }
+                    >
+                      <td className="whitespace-nowrap px-3 py-2.5 font-semibold text-charcoal-900">
+                        {formatLinkedComponentLabel(allocation)}
+                      </td>
+                      <td className="px-3 py-2.5 text-charcoal-800">
+                        {allocation.itemName || allocation.item?.name || '—'}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5 font-mono text-xs font-medium text-charcoal-800">
+                        {allocation.item?.bylineDeviceId ||
+                          allocation.item?.deviceId ||
+                          allocation.itemCode ||
+                          '—'}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5 font-mono text-xs font-medium text-charcoal-800">
+                        {allocation.item?.serialNumber || '—'}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5 font-medium text-charcoal-800">
+                        {allocation.item?.brand || '—'}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5">
+                        <Badge
+                          variant={getStatusColor?.(allocation.status) || 'gray'}
+                          size="sm"
+                        >
+                          {allocation.status}
+                        </Badge>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </EditSection>
+
+        <EditSection title="Purpose">
+          <Textarea
+            label="Purpose / notes"
+            value={formData.purpose}
+            onChange={(e) => setField('purpose', e.target.value)}
+            rows={3}
+            placeholder="Why this kit is allocated…"
+          />
+        </EditSection>
       </form>
     </Modal>
   );

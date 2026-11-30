@@ -183,6 +183,7 @@ export const allocationsAPI = {
   update: (id, data) => api.put(`/allocations/${id}`, data),
   delete: (id) => api.delete(`/allocations/${id}`),
   returnItem: (id, data) => api.put(`/allocations/${id}/return`, data),
+  replaceItem: (id, data) => api.put(`/allocations/${id}/replace`, data),
   bulkDelete: (ids) => api.post('/allocations/bulk-delete', { ids }),
   bulkUpdate: (ids, updates) => api.put('/allocations/bulk-update', { ids, updates }),
   bulkExport: (ids) => api.post('/allocations/bulk-export', { ids }, { responseType: 'blob' }),

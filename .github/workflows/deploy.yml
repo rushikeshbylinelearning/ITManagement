@@ -1,0 +1,282 @@
+name: Deploy to A2 Hosting
+
+on:
+  push:
+    branches:
+      - main
+      - production
+  workflow_dispatch:  # Allow manual trigger
+
+env:
+  NODE_VERSION: '18.x'
+  SERVER_USER: bylinelm
+  SERVER_HOST: itmanagement.bylinelms.com
+  SERVER_PATH: /home/bylinelm/itmanagement.bylinelms.com
+  PM2_APP_NAME: it-management-backend
+
+jobs:
+  build-and-deploy:
+    name: Build and Deploy Application
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+      
+      - name: Install frontend dependencies
+        run: |
+          cd frontend
+          npm ci
+      
+      - name: Build frontend
+        run: |
+          cd frontend
+          npm run build
+      
+      - name: Verify frontend build
+        run: |
+          if [ ! -d "frontend/dist" ]; then
+            echo "Frontend build failed - dist directory not found"
+            exit 1
+          fi
+          echo "Frontend build successful"
+      
+      - name: Install backend dependencies
+        run: |
+          cd backend
+          npm ci --production
+      
+      - name: Create deployment package
+        run: |
+          mkdir -p deploy_package
+          
+          # Copy backend (excluding development files)
+          rsync -av --exclude='node_modules' \
+                    --exclude='logs/*.log' \
+                    --exclude='.env' \
+                    --exclude='*.test.js' \
+                    backend/ deploy_package/backend/
+          
+          # Copy frontend build
+          cp -r frontend/dist deploy_package/frontend
+          
+          # Copy configuration files
+          cp ecosystem.config.js deploy_package/
+          cp package.json deploy_package/
+          cp backend/package.json deploy_package/backend/
+          
+          # Create archive
+          tar -czf deploy.tar.gz -C deploy_package .
+          
+          echo "Deployment package created: $(du -h deploy.tar.gz | cut -f1)"
+      
+      - name: Setup SSH key
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          echo "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          
+          # Add server to known hosts
+          ssh-keyscan -H ${{ env.SERVER_HOST }} >> ~/.ssh/known_hosts
+      
+      - name: Create backup on server
+        run: |
+          ssh -i ~/.ssh/deploy_key ${{ env.SERVER_USER }}@${{ env.SERVER_HOST }} << 'ENDSSH'
+            BACKUP_DIR="/home/bylinelm/backups/backup_$(date +%Y%m%d_%H%M%S)"
+            mkdir -p "$BACKUP_DIR"
+            
+            # Backup current deployment
+            if [ -d "${{ env.SERVER_PATH }}/backend" ]; then
+              echo "Creating backup..."
+              rsync -av --exclude='node_modules' --exclude='logs/*.log' \
+                ${{ env.SERVER_PATH }}/backend "$BACKUP_DIR/"
+              
+              if [ -d "${{ env.SERVER_PATH }}/frontend" ]; then
+                cp -r ${{ env.SERVER_PATH }}/frontend "$BACKUP_DIR/"
+              fi
+              
+              echo "Backup created at: $BACKUP_DIR"
+            else
+              echo "No existing deployment to backup"
+            fi
+          ENDSSH
+      
+      - name: Upload deployment package
+        run: |
+          scp -i ~/.ssh/deploy_key deploy.tar.gz \
+            ${{ env.SERVER_USER }}@${{ env.SERVER_HOST }}:/tmp/
+          
+          echo "Deployment package uploaded"
+      
+      - name: Deploy to server
+        run: |
+          ssh -i ~/.ssh/deploy_key ${{ env.SERVER_USER }}@${{ env.SERVER_HOST }} << 'ENDSSH'
+            set -e
+            
+            echo "Extracting deployment package..."
+            cd ${{ env.SERVER_PATH }}
+            
+            # Create necessary directories
+            mkdir -p backend/logs
+            mkdir -p frontend
+            
+            # Extract package
+            tar -xzf /tmp/deploy.tar.gz
+            
+            echo "Installing backend dependencies..."
+            cd backend
+            npm install --production --prefer-offline
+            
+            # Set permissions
+            chmod -R 755 ${{ env.SERVER_PATH }}
+            
+            # Cleanup
+            rm /tmp/deploy.tar.gz
+            
+            echo "Deployment files extracted successfully"
+          ENDSSH
+      
+      - name: Restart application with PM2
+        run: |
+          ssh -i ~/.ssh/deploy_key ${{ env.SERVER_USER }}@${{ env.SERVER_HOST }} << 'ENDSSH'
+            set -e
+            cd ${{ env.SERVER_PATH }}
+            
+            echo "Restarting PM2 application..."
+            
+            # Check if PM2 process exists
+            if pm2 list | grep -q "${{ env.PM2_APP_NAME }}"; then
+              echo "Restarting existing PM2 process..."
+              pm2 restart ${{ env.PM2_APP_NAME }} --update-env
+            else
+              echo "Starting new PM2 process..."
+              pm2 start ecosystem.config.js --env production
+            fi
+            
+            # Save PM2 configuration
+            pm2 save
+            
+            echo "Application restarted successfully"
+          ENDSSH
+      
+      - name: Verify deployment
+        run: |
+          ssh -i ~/.ssh/deploy_key ${{ env.SERVER_USER }}@${{ env.SERVER_HOST }} << 'ENDSSH'
+            set -e
+            
+            echo "Verifying deployment..."
+            
+            # Check PM2 status
+            if pm2 list | grep "${{ env.PM2_APP_NAME }}" | grep -q "online"; then
+              echo "✓ Backend is running"
+            else
+              echo "✗ Backend is not running"
+              pm2 logs ${{ env.PM2_APP_NAME }} --lines 30
+              exit 1
+            fi
+            
+            # Check frontend files
+            if [ -f "${{ env.SERVER_PATH }}/frontend/index.html" ]; then
+              echo "✓ Frontend files deployed"
+            else
+              echo "✗ Frontend files missing"
+              exit 1
+            fi
+            
+            echo "Deployment verification completed successfully"
+          ENDSSH
+      
+      - name: Cleanup old backups
+        if: success()
+        run: |
+          ssh -i ~/.ssh/deploy_key ${{ env.SERVER_USER }}@${{ env.SERVER_HOST }} << 'ENDSSH'
+            BACKUP_PATH="/home/bylinelm/backups"
+            cd "$BACKUP_PATH"
+            
+            BACKUP_COUNT=$(ls -1 | wc -l)
+            
+            if [ "$BACKUP_COUNT" -gt 5 ]; then
+              echo "Removing old backups (keeping last 5)..."
+              ls -t | tail -n +6 | xargs rm -rf
+              echo "Cleanup completed"
+            else
+              echo "No cleanup needed (found $BACKUP_COUNT backups)"
+            fi
+          ENDSSH
+      
+      - name: Show application logs
+        if: success()
+        run: |
+          ssh -i ~/.ssh/deploy_key ${{ env.SERVER_USER }}@${{ env.SERVER_HOST }} \
+            "pm2 logs ${{ env.PM2_APP_NAME }} --lines 20 --nostream"
+      
+      - name: Cleanup SSH key
+        if: always()
+        run: |
+          rm -f ~/.ssh/deploy_key
+      
+      - name: Send deployment notification
+        if: always()
+        run: |
+          if [ "${{ job.status }}" == "success" ]; then
+            echo "✅ Deployment completed successfully!"
+            echo "🚀 Application URL: https://itmanagement.bylinelms.com/"
+          else
+            echo "❌ Deployment failed!"
+          fi
+
+  rollback:
+    name: Rollback Deployment
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch'
+    needs: [build-and-deploy]
+    when: failure()
+    
+    steps:
+      - name: Setup SSH key
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          echo "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H ${{ env.SERVER_HOST }} >> ~/.ssh/known_hosts
+      
+      - name: Rollback to previous version
+        run: |
+          ssh -i ~/.ssh/deploy_key ${{ env.SERVER_USER }}@${{ env.SERVER_HOST }} << 'ENDSSH'
+            set -e
+            
+            BACKUP_PATH="/home/bylinelm/backups"
+            LATEST_BACKUP=$(ls -t "$BACKUP_PATH" | head -1)
+            
+            if [ -z "$LATEST_BACKUP" ]; then
+              echo "No backup found for rollback"
+              exit 1
+            fi
+            
+            echo "Rolling back to: $LATEST_BACKUP"
+            
+            # Stop PM2
+            pm2 stop ${{ env.PM2_APP_NAME }} || true
+            
+            # Restore backup
+            rsync -av "$BACKUP_PATH/$LATEST_BACKUP/backend/" "${{ env.SERVER_PATH }}/backend/"
+            rsync -av "$BACKUP_PATH/$LATEST_BACKUP/frontend/" "${{ env.SERVER_PATH }}/frontend/"
+            
+            # Restart PM2
+            cd ${{ env.SERVER_PATH }}
+            pm2 restart ${{ env.PM2_APP_NAME }}
+            
+            echo "Rollback completed"
+          ENDSSH

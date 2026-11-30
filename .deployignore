@@ -1,0 +1,93 @@
+# Deployment Ignore File
+# Files and directories listed here will be excluded from deployment packages
+
+# Dependencies
+node_modules/
+package-lock.json
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Development files
+*.test.js
+*.spec.js
+__tests__/
+test/
+tests/
+.vscode/
+.idea/
+
+# Environment files
+.env
+.env.local
+.env.development
+.env.test
+*.local
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+lerna-debug.log*
+
+# Build artifacts (frontend source, keep dist)
+frontend/src/
+frontend/node_modules/
+frontend/public/
+frontend/.eslintrc.cjs
+frontend/vite.config.js
+frontend/postcss.config.js
+frontend/tailwind.config.js
+
+# Backend development files
+backend/scripts/seed*.js
+backend/scripts/delete*.js
+backend/scripts/drop*.js
+
+# Git files
+.git/
+.gitignore
+.gitattributes
+
+# Documentation (keep only DEPLOYMENT.md)
+README.md
+*.md
+!DEPLOYMENT.md
+
+# Temporary files
+.deploy_temp/
+deploy_*.tar.gz
+tmp/
+temp/
+*.tmp
+*.swp
+*.bak
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Archives
+*.zip
+*.tar
+*.tar.gz
+*.rar
+*.7z
+backend.zip
+backend (2).zip
+backend (3).zip
+
+# Excel files
+*.xlsx
+*.xls
+
+# Agent tasks (development artifacts)
+.agents/
+
+# Misc
+.npmrc
+ecosystem.config.js.backup
+scanner/

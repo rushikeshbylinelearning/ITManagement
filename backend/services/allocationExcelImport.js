@@ -90,6 +90,15 @@ const deviceKindFromText = (value) => {
   if (text.includes('monitor')) return 'monitor';
   if (text.includes('keyboard') || text.includes('kb')) return 'keyboard';
   if (text.includes('mouse')) return 'mouse';
+  if (
+    text.includes('mobile') ||
+    text.includes('phone') ||
+    text.includes('smartphone') ||
+    text.includes('iphone') ||
+    text.includes('android')
+  ) {
+    return 'mobile';
+  }
   if (text.includes('cpu') || text.includes('cabinet') || text.includes('laptop') || text.includes('desktop')) {
     return 'cpu';
   }
@@ -102,6 +111,7 @@ const formatDeviceKind = (kind) => {
     monitor: 'Monitor',
     keyboard: 'Keyboard',
     mouse: 'Mouse',
+    mobile: 'Mobile',
     cpu: 'CPU',
     ups: 'UPS',
     other: 'Device',
@@ -143,6 +153,17 @@ const COMPONENT_FIELDS = [
     kind: 'mouse',
     serialAliases: ['Mouse Serial No', 'Mouse Serial Number', 'Mouse SN'],
     deviceAliases: ['Mouse Device ID'],
+  },
+  {
+    kind: 'mobile',
+    serialAliases: [
+      'Mobile Serial No',
+      'Mobile Serial Number',
+      'Phone Serial No',
+      'Phone Serial Number',
+      'IMEI',
+    ],
+    deviceAliases: ['Mobile Device ID', 'Phone Device ID', 'Mobile Device Code'],
   },
   {
     kind: 'cpu',
@@ -487,6 +508,20 @@ const buildExcelRowSnapshot = (values) => {
     ]),
     'Mouse make': readField(values, ['Mouse make', 'Mouse Make']),
     'Mouse Serial No': readField(values, ['Mouse Serial No', 'Mouse Serial Number']),
+    'Mobile make': readField(values, [
+      'Mobile make',
+      'Mobile Make',
+      'Phone make',
+      'Phone Make',
+      'Mobile Brand',
+    ]),
+    'Mobile Serial No': readField(values, [
+      'Mobile Serial No',
+      'Mobile Serial Number',
+      'Phone Serial No',
+      'Phone Serial Number',
+      'IMEI',
+    ]),
     'CPU Box': readField(values, ['CPU Box', 'CPU Make', 'Cabinet']),
     'CPU Serial No': readField(values, ['CPU Serial No', 'CPU Serial Number']),
     Processor: readField(values, ['Processor', 'CPU']),

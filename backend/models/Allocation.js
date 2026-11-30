@@ -55,7 +55,15 @@ const allocationSchema = new mongoose.Schema(
     // Status
     status: {
       type: String,
-      enum: ['active', 'returned', 'overdue', 'cancelled', 'transferred', 'partial-return'],
+      enum: [
+        'active',
+        'returned',
+        'overdue',
+        'cancelled',
+        'transferred',
+        'partial-return',
+        'replaced',
+      ],
       default: 'active',
     },
     // Quantity (for inventory items)

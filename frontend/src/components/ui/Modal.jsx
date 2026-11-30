@@ -41,7 +41,15 @@ const Modal = ({
     md: 'max-w-lg',
     lg: 'max-w-2xl',
     xl: 'max-w-4xl',
-    full: 'max-w-[min(100%,72rem)]',
+    full: 'max-w-[min(100%,80rem)]',
+  };
+
+  const heightClasses = {
+    sm: 'max-h-[min(90dvh,720px)]',
+    md: 'max-h-[min(90dvh,720px)]',
+    lg: 'max-h-[min(90dvh,780px)]',
+    xl: 'max-h-[min(92dvh,880px)]',
+    full: 'max-h-[min(94dvh,960px)]',
   };
 
   const handleOverlayClick = () => {
@@ -50,7 +58,7 @@ const Modal = ({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-modal flex items-center justify-center p-3 sm:p-4"
+      className="fixed inset-0 z-modal flex items-center justify-center p-2 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="modal-title"
@@ -63,11 +71,11 @@ const Modal = ({
       />
 
       <div
-        className={`relative z-10 flex w-full ${sizeClasses[size]} max-h-[min(90dvh,720px)] flex-col overflow-hidden rounded-xl border border-surface-border bg-surface-raised shadow-xl animate-slide-in`}
+        className={`relative z-10 flex w-full ${sizeClasses[size] || sizeClasses.md} ${heightClasses[size] || heightClasses.md} flex-col overflow-hidden rounded-xl border border-surface-border bg-surface-raised shadow-xl animate-slide-in`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex shrink-0 items-center justify-between border-b border-surface-border px-4 py-4 sm:px-6">
-          <h3 id="modal-title" className="text-lg font-semibold text-charcoal-800">
+          <h3 id="modal-title" className="text-lg font-semibold text-charcoal-800 sm:text-xl">
             {title}
           </h3>
           {showCloseButton && (
@@ -85,7 +93,7 @@ const Modal = ({
         <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">{children}</div>
 
         {footer && (
-          <div className="flex shrink-0 items-center justify-end gap-3 border-t border-surface-border bg-surface-muted/50 px-4 py-4 sm:px-6">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-surface-border bg-surface-muted/50 px-4 py-4 sm:px-6">
             {footer}
           </div>
         )}
