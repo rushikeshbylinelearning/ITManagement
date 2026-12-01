@@ -9,9 +9,10 @@
 #   Stack:   cPanel 134, Apache 2.4, CloudLinux
 #   Site:    https://itmanagement.bylinelms.com/
 #
-# cPanel → Domains → itmanagement.bylinelms.com → Document Root:
-#   /home/bylinelm/itmanagement.bylinelms.com/frontend
-# The API stays in the sibling backend/ directory, outside the web root.
+# cPanel document root for itmanagement.bylinelms.com is the domain folder:
+#   /home/bylinelm/itmanagement.bylinelms.com
+# index.html and assets/ live in that folder. backend/ is a sibling directory.
+# A nested frontend/ directory is not the site Apache serves.
 #
 # Usage (Git Bash, WSL, macOS, Linux, or GitHub Actions):
 #   bash deploy.sh setup      # first-time server check
@@ -215,6 +216,75 @@ wait_for_api() {
   return 1
 }
 
+# Apache serves $SERVER_PATH/index.html. The build is staged in frontend/,
+# which is a subdirectory of that document root and is not the public site.
+publish_document_root() {
+  src="$SERVER_PATH/frontend"
+  if [ ! -f "$SERVER_PATH/index.html" ]; then
+    echo "No index.html in $SERVER_PATH. The document root is $SERVER_PATH/frontend."
+    return 0
+  fi
+  if [ ! -f "$src/index.html" ]; then
+    echo "Built frontend is missing at $src/index.html" >&2
+    return 1
+  fi
+  echo "Publishing the build into the document root $SERVER_PATH"
+
+  if [ -d "$src/assets" ]; then
+    rm -rf "$SERVER_PATH/assets.new"
+    cp -a "$src/assets" "$SERVER_PATH/assets.new"
+    find "$SERVER_PATH/assets.new" -type d -exec chmod 755 {} +
+    find "$SERVER_PATH/assets.new" -type f -exec chmod 644 {} +
+    rm -rf "$SERVER_PATH/assets.old"
+    if [ -d "$SERVER_PATH/assets" ]; then
+      mv "$SERVER_PATH/assets" "$SERVER_PATH/assets.old"
+    fi
+    mv "$SERVER_PATH/assets.new" "$SERVER_PATH/assets"
+    rm -rf "$SERVER_PATH/assets.old"
+  fi
+
+  if [ -d "$src/scanner" ]; then
+    rm -rf "$SERVER_PATH/scanner.new"
+    cp -a "$src/scanner" "$SERVER_PATH/scanner.new"
+    find "$SERVER_PATH/scanner.new" -type d -exec chmod 755 {} +
+    find "$SERVER_PATH/scanner.new" -type f -exec chmod 644 {} +
+    rm -rf "$SERVER_PATH/scanner.old"
+    if [ -e "$SERVER_PATH/scanner" ]; then
+      mv "$SERVER_PATH/scanner" "$SERVER_PATH/scanner.old"
+    fi
+    mv "$SERVER_PATH/scanner.new" "$SERVER_PATH/scanner"
+    rm -rf "$SERVER_PATH/scanner.old"
+  fi
+
+  cp "$src/index.html" "$SERVER_PATH/index.html.new"
+  chmod 644 "$SERVER_PATH/index.html.new"
+  mv -f "$SERVER_PATH/index.html.new" "$SERVER_PATH/index.html"
+
+  for entry in "$src"/*; do
+    [ -e "$entry" ] || continue
+    name="$(basename "$entry")"
+    case "$name" in
+      assets|scanner|index.html|.htaccess|backend|frontend|logs|uploads|node_modules) continue ;;
+    esac
+    rm -rf "$SERVER_PATH/$name"
+    cp -a "$entry" "$SERVER_PATH/$name"
+    if [ -f "$SERVER_PATH/$name" ]; then
+      chmod 644 "$SERVER_PATH/$name"
+    elif [ -d "$SERVER_PATH/$name" ]; then
+      find "$SERVER_PATH/$name" -type d -exec chmod 755 {} +
+      find "$SERVER_PATH/$name" -type f -exec chmod 644 {} +
+    fi
+  done
+
+  built="$(grep -oE '/assets/index-[^" ]+\.js' "$src/index.html" | head -n 1)"
+  live="$(grep -oE '/assets/index-[^" ]+\.js' "$SERVER_PATH/index.html" | head -n 1)"
+  if [ -z "$built" ] || [ "$built" != "$live" ]; then
+    echo "Document root index.html does not match the build ($built)." >&2
+    return 1
+  fi
+  echo "DOCROOT_ASSET=$live"
+}
+
 create_backup() {
   mkdir -p "$BACKUP_PATH"
   if [ ! -f "$SERVER_PATH/backend/server.js" ]; then
@@ -238,6 +308,19 @@ create_backup() {
   fi
   if [ -f "$SERVER_PATH/ecosystem.config.js" ]; then
     tar_args+=(ecosystem.config.js)
+  fi
+  # The live site is the domain folder itself, not the nested frontend/ directory.
+  if [ -f "$SERVER_PATH/index.html" ]; then
+    tar_args+=(index.html)
+  fi
+  if [ -d "$SERVER_PATH/assets" ]; then
+    tar_args+=(assets)
+  fi
+  if [ -d "$SERVER_PATH/scanner" ]; then
+    tar_args+=(scanner)
+  fi
+  if [ -f "$SERVER_PATH/.htaccess" ]; then
+    tar_args+=(.htaccess)
   fi
   tar "${tar_args[@]}"
   # Publish only after the archive is written, so a failed tar cannot be restored.
@@ -352,7 +435,7 @@ if [ ! -f "$SERVER_PATH/backend/.env" ]; then
   exit 1
 fi
 require_env_file
-echo "Document root (set this in cPanel → Domains): $SERVER_PATH/frontend"
+echo "Document root (cPanel → Domains): $SERVER_PATH"
 echo "cPanel cron so PM2 returns after a reboot (pm2 startup needs root, which A2 shared hosting does not grant):"
 echo "@reboot sleep 20 && $(command -v pm2) resurrect"
 echo "Setup looks good."
@@ -369,7 +452,9 @@ cmd_deploy() {
   info "Uploading ${remote_archive}"
   "${SCP_CMD[@]}" "$ARCHIVE" "${SERVER_USER}@${SERVER_HOST}:/tmp/${remote_archive}"
   info "Installing on the server"
-  run_remote "$(cat <<'REMOTE'
+  local remote_log built live public_html
+  remote_log="$(mktemp)"
+  if ! run_remote "$(cat <<'REMOTE'
 archive="${1:-}"
 [ -n "$archive" ] && [ -f "/tmp/$archive" ] || { echo "Upload missing: /tmp/$archive" >&2; exit 1; }
 
@@ -401,7 +486,10 @@ cleanup() {
   fi
   [ -n "$archive" ] && rm -f "/tmp/$archive"
   [ -n "$tmp" ] && rm -rf "$tmp"
-  rm -rf "$lockdir" "$SERVER_PATH/frontend.new" "$SERVER_PATH/frontend.old"
+  rm -rf "$lockdir" "$SERVER_PATH/frontend.new" "$SERVER_PATH/frontend.old" \
+    "$SERVER_PATH/assets.new" "$SERVER_PATH/assets.old" \
+    "$SERVER_PATH/scanner.new" "$SERVER_PATH/scanner.old" \
+    "$SERVER_PATH/index.html.new"
   exit "$status"
 }
 trap cleanup EXIT
@@ -445,6 +533,7 @@ if [ -d "$SERVER_PATH/frontend" ]; then
 fi
 mv "$SERVER_PATH/frontend.new" "$SERVER_PATH/frontend"
 rm -rf "$SERVER_PATH/frontend.old"
+publish_document_root
 
 install_backend_deps
 reload_pm2
@@ -453,7 +542,37 @@ finished=1
 prune_backups || true
 echo "Release is live."
 REMOTE
-)" "$remote_archive"
+)" "$remote_archive" | tee "$remote_log"
+  then
+    rm -f "$remote_log"
+    die "Remote deploy failed."
+  fi
+
+  built="$(grep -oE '/assets/index-[^" ]+\.js' "$ROOT_DIR/frontend/dist/index.html" | head -n 1 || true)"
+  live="$(grep -E '^DOCROOT_ASSET=' "$remote_log" | tail -n 1 | cut -d= -f2- || true)"
+  [[ -n "$built" ]] || die "Frontend build did not emit an index asset."
+  if [[ -n "$live" && "$built" != "$live" ]]; then
+    rm -f "$remote_log"
+    die "Document root is serving ${live}, but this build produced ${built}."
+  fi
+  if [[ -z "$live" ]]; then
+    warn "No document-root index.html was updated. The site must be served from ${SERVER_PATH}/frontend."
+  fi
+  if ! command -v curl >/dev/null 2>&1; then
+    warn "curl is not installed here, so ${APP_URL} was not checked."
+  else
+    public_html="$(curl -fsS --max-time 25 -H 'Cache-Control: no-cache' -H 'Pragma: no-cache' "$APP_URL" || true)"
+    public_asset="$(printf '%s\n' "$public_html" | grep -oE '/assets/index-[^" ]+\.js' | head -n 1 || true)"
+    if [[ "$built" == "$public_asset" ]]; then
+      ok "Live site is serving ${built}"
+    elif [[ -n "$live" && "$live" == "$built" ]]; then
+      warn "${APP_URL} still returned ${public_asset:-a cached page}. The document root file is ${built}. Purge the host cache if the old page remains."
+    else
+      rm -f "$remote_log"
+      die "The release was uploaded, but ${APP_URL} is still serving ${public_asset:-an old page}. Expected ${built}."
+    fi
+  fi
+  rm -f "$remote_log"
   ok "Deployed ${APP_URL}"
 }
 
@@ -515,7 +634,15 @@ require_runtime
 require_pm2
 require_env_file
 wait_for_api
-if [ ! -f "$SERVER_PATH/frontend/.htaccess" ]; then
+if [ -f "$SERVER_PATH/index.html" ]; then
+  built="$(grep -oE '/assets/index-[^" ]+\.js' "$SERVER_PATH/frontend/index.html" | head -n 1)"
+  live="$(grep -oE '/assets/index-[^" ]+\.js' "$SERVER_PATH/index.html" | head -n 1)"
+  if [ -z "$built" ] || [ "$built" != "$live" ]; then
+    echo "Document root $SERVER_PATH/index.html is not the build in frontend/ ($built vs $live)." >&2
+    exit 1
+  fi
+  echo "Document root matches the build ($live)."
+elif [ ! -f "$SERVER_PATH/frontend/.htaccess" ]; then
   echo "frontend/.htaccess is missing, so Apache will not proxy /api or serve the SPA fallback." >&2
   exit 1
 fi
