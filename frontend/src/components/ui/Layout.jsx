@@ -12,6 +12,7 @@ import {
   Settings,
   PanelLeftClose,
   PanelLeftOpen,
+  CalendarDays,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
@@ -255,21 +256,69 @@ const Layout = ({ children }) => {
   );
 };
 
+export function PageHeader({ title, subtitle, center, actions, stackActions = false }) {
+  return (
+    <header className="shrink-0 rounded-xl border border-surface-border bg-white px-3 py-2 shadow-card sm:px-4">
+      <div
+        className={
+          stackActions
+            ? 'flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3'
+            : 'flex items-center gap-3'
+        }
+      >
+        <div className="min-w-0 flex-1">
+          <div className="flex items-end gap-2">
+            <h1 className="truncate text-base font-semibold tracking-tight text-charcoal-900 sm:text-lg">
+              {title}
+            </h1>
+            <span
+              className="mb-1 hidden h-[3px] w-7 shrink-0 rounded-full bg-info-500 sm:block"
+              aria-hidden="true"
+            />
+          </div>
+          {subtitle && <p className="truncate text-xs text-charcoal-500">{subtitle}</p>}
+        </div>
+
+        {center && (
+          <div className="hidden min-w-0 md:flex md:justify-center">{center}</div>
+        )}
+
+        {actions && (
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+            {actions}
+          </div>
+        )}
+      </div>
+    </header>
+  );
+}
+
+function SnapshotDate() {
+  const snapshotDate = new Date().toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+
+  return (
+    <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-surface-border bg-surface px-2.5 py-1 text-xs text-charcoal-700 sm:text-sm">
+      <CalendarDays className="h-3.5 w-3.5 shrink-0 text-info-600" />
+      <span className="whitespace-nowrap font-medium">{snapshotDate}</span>
+    </div>
+  );
+}
+
 export const PageLayout = ({ title, subtitle, action, children }) => {
   return (
     <div className="w-full">
-      <div className="mb-4">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-          <div className="min-w-0">
-            <h1 className="truncate text-lg font-semibold text-charcoal-800 sm:text-xl">
-              {title}
-            </h1>
-            {subtitle && (
-              <p className="mt-0.5 text-sm text-charcoal-500">{subtitle}</p>
-            )}
-          </div>
-          {action && <div className="flex shrink-0 flex-wrap gap-2">{action}</div>}
-        </div>
+      <div className="mb-2">
+        <PageHeader
+          title={title}
+          subtitle={subtitle}
+          center={<SnapshotDate />}
+          actions={action}
+          stackActions
+        />
       </div>
       {children}
     </div>

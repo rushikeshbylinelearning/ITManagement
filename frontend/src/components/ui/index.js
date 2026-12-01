@@ -11,7 +11,7 @@ export { default as Input } from './Input';
 export { default as Select } from './Select';
 export { default as SortControls } from './SortControls';
 export { default as Textarea } from './Textarea';
-export { default as Layout, PageLayout } from './Layout';
+export { default as Layout, PageLayout, PageHeader } from './Layout';
 export { BulkActionBar, SelectableCheckbox } from './BulkActionBar';
 export { IntelligentBulkPanel } from './IntelligentBulkPanel';
 export { default as GroupedInventoryList } from './GroupedInventoryList';

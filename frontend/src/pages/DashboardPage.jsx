@@ -4,6 +4,7 @@ import {
   Button,
   Badge,
   EmptyState,
+  PageHeader,
 } from '@/components/ui';
 import {
   Package,
@@ -194,29 +195,20 @@ function DashboardHeader({ name, updatedLabel, refreshing, onRefresh, onOpenAllo
   });
 
   return (
-    <header className="shrink-0 rounded-xl border border-surface-border bg-white px-3 py-2 shadow-card sm:px-4">
-      <div className="flex items-center gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-end gap-2">
-            <h1 className="text-base font-semibold tracking-tight text-charcoal-900 sm:text-lg">
-              Dashboard
-            </h1>
-            <span className="mb-1 hidden h-[3px] w-7 rounded-full bg-info-500 sm:block" aria-hidden="true" />
-          </div>
-          <p className="truncate text-xs text-charcoal-500">Welcome back, {name}</p>
+    <PageHeader
+      title="Dashboard"
+      subtitle={`Welcome back, ${name}`}
+      center={
+        <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-surface-border bg-surface px-2.5 py-1 text-xs text-charcoal-700 sm:text-sm">
+          <CalendarDays className="h-3.5 w-3.5 shrink-0 text-info-600" />
+          <span className="whitespace-nowrap font-medium">{snapshotDate}</span>
+          {updatedLabel && (
+            <span className="truncate text-charcoal-400">· Updated {updatedLabel}</span>
+          )}
         </div>
-
-        <div className="hidden min-w-0 md:flex md:justify-center">
-          <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-surface-border bg-surface px-2.5 py-1 text-xs text-charcoal-700 sm:text-sm">
-            <CalendarDays className="h-3.5 w-3.5 shrink-0 text-info-600" />
-            <span className="whitespace-nowrap font-medium">{snapshotDate}</span>
-            {updatedLabel && (
-              <span className="truncate text-charcoal-400">· Updated {updatedLabel}</span>
-            )}
-          </div>
-        </div>
-
-        <div className="flex shrink-0 items-center justify-end gap-1.5">
+      }
+      actions={
+        <>
           <HeaderIconButton
             label="Refresh dashboard"
             onClick={onRefresh}
@@ -227,9 +219,9 @@ function DashboardHeader({ name, updatedLabel, refreshing, onRefresh, onOpenAllo
           <HeaderIconButton label="Open allocations" onClick={onOpenAllocations}>
             <ArrowLeftRight className="h-3.5 w-3.5" />
           </HeaderIconButton>
-        </div>
-      </div>
-    </header>
+        </>
+      }
+    />
   );
 }
 
