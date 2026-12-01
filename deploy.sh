@@ -155,12 +155,18 @@ require_env_file() {
   fi
   missing=0
   for key in MONGO_URI JWT_SECRET; do
-    if ! grep -Eq "^${key}=[^[:space:]].*" "$env_file"; then
+    if ! grep -Eq "^[[:space:]]*(export[[:space:]]+)?${key}[[:space:]]*=[[:space:]]*[^[:space:]#].*" "$env_file"; then
       echo "backend/.env is missing a value for ${key}" >&2
       missing=1
     fi
   done
-  [ "$missing" -eq 0 ]
+  if [ "$missing" -ne 0 ]; then
+    echo "Key names in $env_file:" >&2
+    grep -E '^[[:space:]]*(export[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*[[:space:]]*=' "$env_file" \
+      | sed -E 's/^[[:space:]]*(export[[:space:]]+)?([A-Za-z0-9_]+).*/\2/' >&2 || true
+    echo "Add MONGO_URI and JWT_SECRET to that file. This deploy does not upload .env." >&2
+    exit 1
+  fi
   chmod 600 "$env_file"
 }
 
