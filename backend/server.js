@@ -223,6 +223,8 @@ app.use('/api/component-types', require('./routes/componentTypes'));
 app.use('/api/hr-inventory', require('./routes/hrInventory'));
 app.use('/api/robotics-inventory', require('./routes/roboticsInventory'));
 app.use('/api/workstations', require('./routes/workstations'));
+app.use('/api/employee-kits', require('./routes/employeeKits'));
+app.use('/api/software-accounts', require('./routes/softwareAccounts'));
 app.use('/api/sso-audit', require('./routes/ssoAudit'));
 app.use('/api/announcements', require('./routes/announcements'));
 app.use('/api/settings', require('./routes/settings'));

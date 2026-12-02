@@ -11,8 +11,6 @@ import {
   SortControls,
   Spinner,
   EmptyState,
-  Modal,
-  Textarea,
   IntelligentBulkPanel,
   SelectableCheckbox,
   GroupedInventoryList,
@@ -25,13 +23,10 @@ import {
   Plus,
   Search,
   Edit,
-  AlertCircle,
-  TrendingDown,
   Download,
   Trash2,
   Upload,
   FileSpreadsheet,
-  QrCode,
   Eye,
 } from 'lucide-react';
 import { inventoryAPI, settingsAPI } from '@/services/api';
@@ -60,13 +55,30 @@ const IT_CATEGORY_OPTIONS = [
   { value: 'Other', label: 'Other' },
 ];
 
+const UNIT_LABEL = {
+  piece: ['piece', 'pieces'],
+  meter: ['meter', 'meters'],
+  box: ['box', 'boxes'],
+  pack: ['pack', 'packs'],
+  set: ['set', 'sets'],
+  kg: ['kg', 'kg'],
+  liter: ['liter', 'liters'],
+};
+
+const formatUnits = (item) => {
+  if (item.trackingMode !== 'bulk') return '—';
+  const count = Number(item.quantity) || 0;
+  const [one, many] = UNIT_LABEL[item.unit] || ['piece', 'pieces'];
+  return `${count} ${count === 1 ? one : many}`;
+};
+
 const getITInventoryCategory = (item) => {
   const text = `${item.category || ''} ${item.name || ''}`.toLowerCase();
   if (text.includes('cpu') || text.includes('cabinet')) return 'CPU';
   if (text.includes('monitor')) return 'Monitors';
   if (text.includes('keyboard')) return 'Keyboards';
   if (text.includes('mouse')) return 'Mouse';
-  if (text.includes('cable')) return 'Cables';
+  if (text.includes('cable') || text.includes('wire')) return 'Cables';
   if (text.includes('headphone') || text.includes('headset')) return 'Headphones';
   if (text.includes('pen tab')) return 'Pen Tablets';
   if (text.includes('laptop')) return 'Laptops';
@@ -84,6 +96,8 @@ export function InventoryPage() {
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [deviceTypeFilter, setDeviceTypeFilter] = useState('all');
   const [deviceTypeOptions, setDeviceTypeOptions] = useState([]);
+  const [brandFilter, setBrandFilter] = useState('all');
+  const [brandOptions, setBrandOptions] = useState([]);
   const [assetStatusFilter, setAssetStatusFilter] = useState('all');
   const [sortBy, setSortBy] = useState('createdAt');
   const [sortOrder, setSortOrder] = useState('desc');
@@ -94,7 +108,7 @@ export function InventoryPage() {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [selectedItem, setSelectedItem] = useState(null);
   const [itemHasHistory, setItemHasHistory] = useState(false);
-  const bulkResetKey = `${searchTerm}-${categoryFilter}`;
+  const bulkResetKey = `${searchTerm}-${categoryFilter}-${deviceTypeFilter}-${brandFilter}-${assetStatusFilter}`;
   const selection = useBulkSelection(items, (item) => item._id, bulkResetKey);
   const { toggle, isSelected } = selection;
 
@@ -105,6 +119,7 @@ export function InventoryPage() {
         search: searchTerm,
         category: categoryFilter !== 'all' ? categoryFilter : undefined,
         deviceType: deviceTypeFilter !== 'all' ? deviceTypeFilter : undefined,
+        brand: brandFilter !== 'all' ? brandFilter : undefined,
         assetStatus: assetStatusFilter !== 'all' ? assetStatusFilter : undefined,
         sortBy,
         sortOrder,
@@ -117,7 +132,7 @@ export function InventoryPage() {
     } finally {
       setLoading(false);
     }
-  }, [searchTerm, categoryFilter, deviceTypeFilter, assetStatusFilter, sortBy, sortOrder]);
+  }, [searchTerm, categoryFilter, deviceTypeFilter, brandFilter, assetStatusFilter, sortBy, sortOrder]);
 
   const bulkConfig = useMemo(
     () => createInventoryBulkConfig({ inventoryAPI, onComplete: loadInventory }),
@@ -131,12 +146,31 @@ export function InventoryPage() {
       search: searchTerm,
       category: categoryFilter !== 'all' ? categoryFilter : undefined,
       deviceType: deviceTypeFilter !== 'all' ? deviceTypeFilter : undefined,
+      brand: brandFilter !== 'all' ? brandFilter : undefined,
       assetStatus: assetStatusFilter !== 'all' ? assetStatusFilter : undefined,
       sortBy,
       sortOrder,
     });
     return response.data.items || [];
-  }, [searchTerm, categoryFilter, deviceTypeFilter, assetStatusFilter, sortBy, sortOrder]);
+  }, [searchTerm, categoryFilter, deviceTypeFilter, brandFilter, assetStatusFilter, sortBy, sortOrder]);
+
+  const loadBrands = useCallback(async () => {
+    try {
+      const response = await inventoryAPI.getBrands({
+        deviceType: deviceTypeFilter !== 'all' ? deviceTypeFilter : undefined,
+        category: categoryFilter !== 'all' ? categoryFilter : undefined,
+      });
+      const brands = response.data?.brands || [];
+      setBrandOptions(brands);
+      setBrandFilter((current) => (
+        current !== 'all' && !brands.some((brand) => brand.toLowerCase() === current.toLowerCase())
+          ? 'all'
+          : current
+      ));
+    } catch (error) {
+      console.error('Failed to load brands:', error);
+    }
+  }, [categoryFilter, deviceTypeFilter]);
 
   useEffect(() => {
     const loadDeviceTypes = async () => {
@@ -149,6 +183,10 @@ export function InventoryPage() {
     };
     loadDeviceTypes();
   }, []);
+
+  useEffect(() => {
+    loadBrands();
+  }, [loadBrands]);
 
   useEffect(() => {
     loadInventory();
@@ -306,6 +344,20 @@ export function InventoryPage() {
               </div>
               <div className="filter-select">
                 <Select
+                  value={brandFilter}
+                  onChange={(e) => setBrandFilter(e.target.value)}
+                  placeholder=""
+                  options={[
+                    { value: 'all', label: 'All Brands' },
+                    ...brandOptions.map((brand) => ({
+                      value: brand,
+                      label: brand,
+                    })),
+                  ]}
+                />
+              </div>
+              <div className="filter-select">
+                <Select
                   value={assetStatusFilter}
                   onChange={(e) => setAssetStatusFilter(e.target.value)}
                   placeholder=""
@@ -389,7 +441,7 @@ export function InventoryPage() {
             icon={Package}
             title="No Inventory Items Found"
             description={
-              searchTerm || categoryFilter !== 'all'
+              searchTerm || categoryFilter !== 'all' || deviceTypeFilter !== 'all' || brandFilter !== 'all' || assetStatusFilter !== 'all'
                 ? 'Try adjusting your filters'
                 : 'Get started by adding your first inventory item'
             }
@@ -428,6 +480,11 @@ export function InventoryPage() {
                 label: 'Brand / Model',
                 render: (item) =>
                   [item.brand, item.model].filter(Boolean).join(' / ') || '—',
+              },
+              {
+                key: 'quantity',
+                label: 'Units',
+                render: (item) => formatUnits(item),
               },
               {
                 key: 'serial',
@@ -519,45 +576,27 @@ export function InventoryPage() {
           onSuccess={() => {
             setShowCreateModal(false);
             loadInventory();
+            loadBrands();
           }}
         />
       )}
 
       {/* Edit Modal */}
       {showEditModal && selectedItem && (
-        selectedItem.trackingMode === 'individual' ? (
-          <AssetFormModal
-            isOpen={showEditModal}
-            item={selectedItem}
-            onClose={() => {
-              setShowEditModal(false);
-              setSelectedItem(null);
-            }}
-            onSuccess={() => {
-              setShowEditModal(false);
-              setSelectedItem(null);
-              loadInventory();
-            }}
-          />
-        ) : (
-          <EditInventoryModal
-            item={selectedItem}
-            onClose={() => {
-              setShowEditModal(false);
-              setSelectedItem(null);
-            }}
-            onSuccess={() => {
-              setShowEditModal(false);
-              setSelectedItem(null);
-              loadInventory();
-            }}
-            onDelete={async () => {
-              await handleConfirmDelete(selectedItem);
-              setShowEditModal(false);
-              setSelectedItem(null);
-            }}
-          />
-        )
+        <AssetFormModal
+          isOpen={showEditModal}
+          item={selectedItem}
+          onClose={() => {
+            setShowEditModal(false);
+            setSelectedItem(null);
+          }}
+          onSuccess={() => {
+            setShowEditModal(false);
+            setSelectedItem(null);
+            loadInventory();
+            loadBrands();
+          }}
+        />
       )}
 
       {/* Import Wizard */}
@@ -568,6 +607,7 @@ export function InventoryPage() {
           onSuccess={() => {
             setShowImportWizard(false);
             loadInventory();
+            loadBrands();
           }}
         />
       )}
@@ -611,264 +651,5 @@ export function InventoryPage() {
         />
       )}
     </PageLayout>
-  );
-}
-
-// Create Inventory Modal
-function CreateInventoryModal({ onClose, onSuccess }) {
-  const [formData, setFormData] = useState({
-    name: '',
-    description: '',
-    category: 'CPU',
-    quantity: 0,
-    minStockLevel: 5,
-    location: '',
-    unitPrice: 0,
-  });
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setLoading(true);
-    setError('');
-
-    try {
-      await inventoryAPI.create(formData);
-      onSuccess();
-    } catch (err) {
-      setError(err.response?.data?.message || 'Failed to create item');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <Modal isOpen={true} onClose={onClose} title="Add Inventory Item" size="lg">
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {error && (
-          <div className="bg-danger-50 border border-danger-200 text-danger-700 px-4 py-3 rounded">
-            {error}
-          </div>
-        )}
-
-        <Input
-          label="Item Name"
-          value={formData.name}
-          onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-          required
-        />
-
-        <Textarea
-          label="Description"
-          value={formData.description}
-          onChange={(e) =>
-            setFormData({ ...formData, description: e.target.value })
-          }
-          rows={3}
-        />
-
-        <Select
-          label="Category"
-          value={formData.category}
-          onChange={(e) =>
-            setFormData({ ...formData, category: e.target.value })
-          }
-          options={[
-            ...IT_CATEGORY_OPTIONS,
-          ]}
-        />
-
-        <div className="grid grid-cols-2 gap-4">
-          <Input
-            label="Quantity"
-            type="number"
-            value={formData.quantity}
-            onChange={(e) =>
-              setFormData({ ...formData, quantity: parseInt(e.target.value) })
-            }
-            required
-            min="0"
-          />
-
-          <Input
-            label="Min Stock Level"
-            type="number"
-            value={formData.minStockLevel}
-            onChange={(e) =>
-              setFormData({
-                ...formData,
-                minStockLevel: parseInt(e.target.value),
-              })
-            }
-            required
-            min="0"
-          />
-        </div>
-
-        <Input
-          label="Location"
-          value={formData.location}
-          onChange={(e) =>
-            setFormData({ ...formData, location: e.target.value })
-          }
-        />
-
-        <Input
-          label="Unit Price"
-          type="number"
-          value={formData.unitPrice}
-          onChange={(e) =>
-            setFormData({ ...formData, unitPrice: parseFloat(e.target.value) })
-          }
-          min="0"
-          step="0.01"
-        />
-
-        <div className="flex gap-3 justify-end pt-4">
-          <Button variant="outline" onClick={onClose} disabled={loading}>
-            Cancel
-          </Button>
-          <Button type="submit" variant="primary" loading={loading}>
-            Add Item
-          </Button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
-// Edit Inventory Modal
-function EditInventoryModal({ item, onClose, onSuccess, onDelete }) {
-  const [formData, setFormData] = useState({
-    name: item.name,
-    description: item.description || '',
-    category: item.category,
-    quantity: item.quantity,
-    minStockLevel: item.minStockLevel,
-    location: item.location || '',
-    unitPrice: item.unitPrice || 0,
-  });
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setLoading(true);
-    setError('');
-
-    try {
-      await inventoryAPI.update(item._id, formData);
-      onSuccess();
-    } catch (err) {
-      setError(err.response?.data?.message || 'Failed to update item');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <Modal isOpen={true} onClose={onClose} title="Edit Inventory Item" size="lg">
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {error && (
-          <div className="bg-danger-50 border border-danger-200 text-danger-700 px-4 py-3 rounded">
-            {error}
-          </div>
-        )}
-
-        <Input
-          label="Item Name"
-          value={formData.name}
-          onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-          required
-        />
-
-        <Textarea
-          label="Description"
-          value={formData.description}
-          onChange={(e) =>
-            setFormData({ ...formData, description: e.target.value })
-          }
-          rows={3}
-        />
-
-        <Select
-          label="Category"
-          value={formData.category}
-          onChange={(e) =>
-            setFormData({ ...formData, category: e.target.value })
-          }
-          options={[
-            ...IT_CATEGORY_OPTIONS,
-          ]}
-        />
-
-        <div className="grid grid-cols-2 gap-4">
-          <Input
-            label="Quantity"
-            type="number"
-            value={formData.quantity}
-            onChange={(e) =>
-              setFormData({ ...formData, quantity: parseInt(e.target.value) })
-            }
-            required
-            min="0"
-          />
-
-          <Input
-            label="Min Stock Level"
-            type="number"
-            value={formData.minStockLevel}
-            onChange={(e) =>
-              setFormData({
-                ...formData,
-                minStockLevel: parseInt(e.target.value),
-              })
-            }
-            required
-            min="0"
-          />
-        </div>
-
-        <Input
-          label="Location"
-          value={formData.location}
-          onChange={(e) =>
-            setFormData({ ...formData, location: e.target.value })
-          }
-        />
-
-        <Input
-          label="Unit Price"
-          type="number"
-          value={formData.unitPrice}
-          onChange={(e) =>
-            setFormData({ ...formData, unitPrice: parseFloat(e.target.value) })
-          }
-          min="0"
-          step="0.01"
-        />
-
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
-          <Button
-            type="button"
-            variant="danger"
-            disabled={loading}
-            leftIcon={<Trash2 className="h-4 w-4" />}
-            onClick={onDelete}
-          >
-            Delete
-          </Button>
-          <div className="flex gap-3">
-            <Button variant="outline" onClick={onClose} disabled={loading}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="primary" loading={loading}>
-              Save Changes
-            </Button>
-          </div>
-        </div>
-      </form>
-    </Modal>
   );
 }

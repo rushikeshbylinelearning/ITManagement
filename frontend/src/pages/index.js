@@ -4,6 +4,7 @@ export { RegisterPage } from './RegisterPage';
 export { DashboardPage } from './DashboardPage';
 export { WorkstationsPage } from './WorkstationsPage';
 export { WorkstationDetailsPage } from './WorkstationDetailsPage';
+export { EmployeeKitPage } from './EmployeeKitPage';
 export { InventoryPage } from './InventoryPage';
 export { HRInventoryPage } from './HRInventoryPage';
 export { RoboticsInventoryPage } from './RoboticsInventoryPage';

@@ -23,9 +23,14 @@ import {
   Download,
   AlertTriangle,
   Cable,
+  KeyRound,
+  Users,
+  PcCase,
 } from 'lucide-react';
 import { workstationsAPI } from '@/services/api';
 import { useAuth } from '@/contexts/AuthContext';
+import { EmployeeKitsSection } from '@/components/workstations/EmployeeKitsSection';
+import { SoftwareAccountsSection } from '@/components/workstations/SoftwareAccountsSection';
 
 const API_ORIGIN = import.meta.env.DEV
   ? 'http://localhost:5001'
@@ -52,7 +57,7 @@ const statusColor = (status) => {
 };
 
 export function WorkstationsPage() {
-  const { isAdmin, isManager, isStaff } = useAuth();
+  const { user, isAdmin, isManager, isStaff } = useAuth();
   const canManage = isAdmin || isManager;
   const navigate = useNavigate();
   const [workstations, setWorkstations] = useState([]);
@@ -66,6 +71,7 @@ export function WorkstationsPage() {
   const [showCreate, setShowCreate] = useState(false);
   const [showStock, setShowStock] = useState(false);
   const [showExceptions, setShowExceptions] = useState(false);
+  const [activeTab, setActiveTab] = useState(isStaff ? 'employees' : 'kits');
 
   const loadWorkstations = useCallback(async () => {
     try {
@@ -110,12 +116,22 @@ export function WorkstationsPage() {
       title={isStaff ? 'Workstation Kits' : 'My Workstation'}
       subtitle={
         isStaff
-          ? 'Build and allocate complete employee workstations'
-          : 'View the workstation kit assigned to you'
+          ? 'View everything allocated per employee — IT hardware, software, and logins'
+          : 'View the workstation kit, hardware, software, and logins assigned to you'
       }
       action={
-        canManage && (
-          <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2">
+          {!isStaff && user?._id && (
+            <Button
+              variant="primary"
+              leftIcon={<PcCase className="h-4 w-4" />}
+              onClick={() => navigate(`/workstations/employee/${user._id}`)}
+            >
+              View my full kit
+            </Button>
+          )}
+          {canManage && activeTab === 'kits' && (
+            <>
             <Button
               variant="outline"
               leftIcon={<AlertTriangle className="h-4 w-4" />}
@@ -144,10 +160,35 @@ export function WorkstationsPage() {
             >
               New workstation
             </Button>
-          </div>
-        )
+            </>
+          )}
+        </div>
       }
     >
+      {isStaff && (
+        <div className="mb-4 flex flex-wrap gap-2 border-b border-surface-border pb-3">
+          {[
+            { id: 'employees', label: 'Employee Kits', icon: Users },
+            { id: 'logins', label: 'Software & Logins', icon: KeyRound },
+            { id: 'kits', label: 'Hardware Kits', icon: Monitor },
+          ].map(({ id, label, icon: Icon }) => (
+            <Button
+              key={id}
+              size="sm"
+              variant={activeTab === id ? 'primary' : 'outline'}
+              leftIcon={<Icon className="h-4 w-4" />}
+              onClick={() => setActiveTab(id)}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
+      )}
+
+      {isStaff && activeTab === 'employees' && <EmployeeKitsSection />}
+      {isStaff && activeTab === 'logins' && <SoftwareAccountsSection canManage={canManage} />}
+
+      {(!isStaff || activeTab === 'kits') && (
       <div className="space-y-3">
         <Card padding={false}>
           <CardContent className="p-3">
@@ -288,6 +329,7 @@ export function WorkstationsPage() {
           </>
         )}
       </div>
+      )}
 
       {showCreate && (
         <CreateWorkstationModal

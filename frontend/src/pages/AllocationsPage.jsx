@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   PageLayout,
   Button,
@@ -32,7 +32,7 @@ import {
   X,
   Search,
 } from 'lucide-react';
-import { allocationsAPI, usersAPI, workstationsAPI, inventoryAPI } from '@/services/api';
+import { allocationsAPI, usersAPI, inventoryAPI } from '@/services/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { useBulkSelection } from '@/hooks/useBulkSelection';
 import { useDragScroll } from '@/hooks/useDragScroll';
@@ -1380,37 +1380,61 @@ function ImportAllocationsModal({ onClose, onImported }) {
   );
 }
 
+const emptySlotSelections = () =>
+  Object.fromEntries(EDIT_INVENTORY_SLOTS.map((slot) => [slot.kind, '']));
+
+const cleanDetail = (value) => {
+  const text = String(value || '').trim();
+  if (!text || text === '—' || text === 'Unknown') return '';
+  return text;
+};
+
+const toDateInputValue = (value) => {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+};
+
 function CreateAllocationModal({ onClose, onSuccess }) {
   const [users, setUsers] = useState([]);
-  const [systems, setSystems] = useState([]);
   const [inventoryItems, setInventoryItems] = useState([]);
+  const [existingAllocations, setExistingAllocations] = useState([]);
   const [loadingLists, setLoadingLists] = useState(true);
+  const [loadingEmployee, setLoadingEmployee] = useState(false);
   const [listError, setListError] = useState('');
   const [userSearch, setUserSearch] = useState('');
-  const [itemSearch, setItemSearch] = useState('');
+  const [slotSearches, setSlotSearches] = useState({
+    cpu: '',
+    monitor: '',
+    keyboard: '',
+    mouse: '',
+    mobile: '',
+  });
+  const [slotSelections, setSlotSelections] = useState(emptySlotSelections);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [formData, setFormData] = useState({
-    itemType: 'system',
-    itemId: '',
     allocatedTo: '',
-    quantity: 1,
     purpose: '',
     expectedReturnDate: '',
+    deviceId: '',
+    device: '',
+    employeeCode: '',
+    employeeName: '',
+    role: '',
   });
+  const employeeRequest = useRef(0);
 
   useEffect(() => {
     const load = async () => {
       setLoadingLists(true);
       setListError('');
       try {
-        const [allUsers, allWorkstations, allInventory] = await Promise.all([
+        const [allUsers, allInventory] = await Promise.all([
           fetchAllPages(usersAPI.getAll, { sortBy: 'name', sortOrder: 'asc' }, { itemsKey: 'users' }),
-          fetchAllPages(
-            workstationsAPI.getAll,
-            { sortBy: 'systemId', sortOrder: 'asc' },
-            { itemsKey: 'workstations' }
-          ),
           fetchAllPages(
             inventoryAPI.getAll,
             { sortBy: 'name', sortOrder: 'asc' },
@@ -1425,32 +1449,18 @@ function CreateAllocationModal({ onClose, onSuccess }) {
             })
           )
         );
-        const availableSystems = (allWorkstations || []).filter(
-          (kit) => !kit.assignedTo && String(kit.status || '').toLowerCase() !== 'retired'
-        );
-        const availableInventory = (allInventory || []).filter((item) => {
-          const status = String(item.assetStatus || item.status || '').toLowerCase();
-          return (
-            !status ||
-            status === 'available' ||
-            status === 'in-stock' ||
-            status === 'in stock'
-          );
-        });
-        setSystems(availableSystems);
-        setInventoryItems(availableInventory);
-        if (!availableSystems.length && availableInventory.length) {
-          setFormData((prev) => ({ ...prev, itemType: 'inventory', itemId: '' }));
-        }
+        setInventoryItems(allInventory || []);
       } catch (err) {
         console.error(err);
-        setListError(apiError(err, 'Failed to load employees and available items'));
+        setListError(apiError(err, 'Failed to load employees and inventory'));
       } finally {
         setLoadingLists(false);
       }
     };
     load();
   }, []);
+
+  const setField = (key, value) => setFormData((prev) => ({ ...prev, [key]: value }));
 
   const filteredUsers = useMemo(() => {
     const q = userSearch.trim().toLowerCase();
@@ -1462,26 +1472,187 @@ function CreateAllocationModal({ onClose, onSuccess }) {
     );
   }, [users, userSearch]);
 
-  const filteredItems = useMemo(() => {
-    const q = itemSearch.trim().toLowerCase();
-    const source = formData.itemType === 'system' ? systems : inventoryItems;
-    if (!q) return source;
-    return source.filter((item) =>
-      [
-        item.name,
-        item.systemId,
-        item.workstationId,
-        item.itemCode,
-        item.bylineDeviceId,
-        item.serialNumber,
-        item.brand,
-        item.deviceType,
-        item.category,
-      ]
-        .filter(Boolean)
-        .some((value) => String(value).toLowerCase().includes(q))
-    );
-  }, [formData.itemType, systems, inventoryItems, itemSearch]);
+  const activeByKind = useMemo(
+    () => activeAllocationsByKind(existingAllocations),
+    [existingAllocations]
+  );
+
+  const resolveSelectedItem = useCallback(
+    (kind) => {
+      const selectedId = slotSelections[kind];
+      if (!selectedId) return null;
+      const fromInventory = inventoryItems.find(
+        (item) => String(item._id) === String(selectedId)
+      );
+      if (fromInventory) return fromInventory;
+      const current = activeByKind[kind]?.item;
+      if (current && String(current._id || current) === String(selectedId)) {
+        return typeof current === 'object' ? current : null;
+      }
+      return null;
+    },
+    [slotSelections, inventoryItems, activeByKind]
+  );
+
+  const derivedByKind = useMemo(() => {
+    const next = {};
+    for (const slot of EDIT_INVENTORY_SLOTS) {
+      next[slot.kind] = derivedFieldsFromInventoryItem(
+        resolveSelectedItem(slot.kind),
+        slot.kind
+      );
+    }
+    return next;
+  }, [resolveSelectedItem]);
+
+  const detailFields = useMemo(() => {
+    const cpu = derivedByKind.cpu || {};
+    return [
+      { label: 'Device ID', value: formData.deviceId },
+      { label: 'Employee Code', value: formData.employeeCode },
+      { label: 'Employee Name', value: formData.employeeName },
+      { label: 'Role', value: formData.role },
+      { label: 'Device', value: formData.device || cpu.device },
+      { label: 'Monitor make', value: derivedByKind.monitor?.make },
+      { label: 'Monitor Serial No', value: derivedByKind.monitor?.serial },
+      { label: 'Keyboard make', value: derivedByKind.keyboard?.make },
+      { label: 'KB Serial No', value: derivedByKind.keyboard?.serial },
+      { label: 'Mouse make', value: derivedByKind.mouse?.make },
+      { label: 'Mouse Serial No', value: derivedByKind.mouse?.serial },
+      { label: 'Mobile make', value: derivedByKind.mobile?.make },
+      { label: 'Mobile Serial No', value: derivedByKind.mobile?.serial },
+      { label: 'CPU Box', value: cpu.make },
+      { label: 'CPU Serial No', value: cpu.serial },
+      { label: 'Processor', value: cpu.processor },
+      { label: 'GPU', value: cpu.gpu },
+      { label: 'RAM', value: cpu.ram },
+      { label: 'HDD', value: cpu.hdd },
+    ];
+  }, [formData, derivedByKind]);
+
+  const filledDetailCount = detailFields.filter((field) => cleanDetail(field.value)).length;
+  const activeExistingCount = existingAllocations.filter((allocation) =>
+    ACTIVE_ROW_STATUSES.has(allocation.status)
+  ).length;
+
+  const handleAssigneeChange = async (userId) => {
+    const request = ++employeeRequest.current;
+    const selected = users.find((user) => user._id === userId);
+    setFormData((prev) => ({
+      ...prev,
+      allocatedTo: userId,
+      employeeName: selected?.name || selected?.fullName || '',
+      employeeCode: selected?.referenceCode || selected?.employeeId || '',
+      role: selected?.department || '',
+      deviceId: '',
+      device: '',
+      expectedReturnDate: '',
+      purpose: '',
+    }));
+    setSlotSelections(emptySlotSelections());
+    setExistingAllocations([]);
+    setError('');
+
+    if (!userId) return;
+
+    setLoadingEmployee(true);
+    try {
+      const response = await allocationsAPI.getAll({ allocatedTo: userId });
+      if (request !== employeeRequest.current) return;
+      const allocations = response.data?.allocations || [];
+      setExistingAllocations(allocations);
+
+      const active = allocations.filter(
+        (allocation) =>
+          ACTIVE_ROW_STATUSES.has(allocation.status) || allocation.status === 'replaced'
+      );
+      const row = buildAllocationRows(active.length ? active : allocations)[0];
+      const byKind = activeAllocationsByKind(allocations);
+      const nextSlots = emptySlotSelections();
+      for (const slot of EDIT_INVENTORY_SLOTS) {
+        nextSlots[slot.kind] = inventoryItemId(byKind[slot.kind]) || '';
+      }
+      setSlotSelections(nextSlots);
+
+      if (!row) return;
+      const primary = row.primary || {};
+      setFormData((prev) => ({
+        ...prev,
+        allocatedTo: userId,
+        employeeName:
+          cleanDetail(row.employeeName) || selected?.name || selected?.fullName || '',
+        employeeCode:
+          cleanDetail(row.employeeCode) ||
+          selected?.referenceCode ||
+          selected?.employeeId ||
+          '',
+        role: cleanDetail(row.role) || selected?.department || '',
+        deviceId: cleanDetail(row.deviceId),
+        device: cleanDetail(row.device),
+        purpose: primary.purpose || '',
+        expectedReturnDate: toDateInputValue(primary.expectedReturnDate),
+      }));
+    } catch (err) {
+      if (request !== employeeRequest.current) return;
+      setError(apiError(err, 'Failed to load this employee’s current allocation'));
+    } finally {
+      if (request === employeeRequest.current) setLoadingEmployee(false);
+    }
+  };
+
+  const slotDetailValues = (kind) => {
+    const derived = derivedByKind[kind] || {};
+    if (kind === 'monitor') {
+      return { 'Monitor make': derived.make, 'Monitor Serial No': derived.serial };
+    }
+    if (kind === 'keyboard') {
+      return { 'Keyboard make': derived.make, 'KB Serial No': derived.serial };
+    }
+    if (kind === 'mouse') {
+      return { 'Mouse make': derived.make, 'Mouse Serial No': derived.serial };
+    }
+    if (kind === 'mobile') {
+      return { 'Mobile make': derived.make, 'Mobile Serial No': derived.serial };
+    }
+    return {
+      'CPU Box': derived.make,
+      'CPU Serial No': derived.serial,
+      Processor: derived.processor,
+      GPU: derived.gpu,
+      RAM: derived.ram,
+      HDD: derived.hdd,
+    };
+  };
+
+  const buildSourceDetails = () => {
+    // Keep details already stored on this employee's kit, then overlay what the form filled in.
+    const merged = { ...mergeSourceDetails(existingAllocations) };
+    const workstation = {
+      'Employee Code': formData.employeeCode,
+      'Employee Name': formData.employeeName,
+      Role: formData.role,
+      'Device ID': formData.deviceId,
+      Device: formData.device,
+    };
+
+    for (const [key, value] of Object.entries(workstation)) {
+      if (cleanDetail(value)) merged[key] = cleanDetail(value);
+      else delete merged[key];
+    }
+
+    for (const slot of EDIT_INVENTORY_SLOTS) {
+      const selectedId = slotSelections[slot.kind];
+      const currentId = inventoryItemId(activeByKind[slot.kind]);
+      const changed = Boolean(selectedId) && String(selectedId) !== String(currentId || '');
+      if (!changed) continue;
+      for (const [key, value] of Object.entries(slotDetailValues(slot.kind))) {
+        if (cleanDetail(value)) merged[key] = cleanDetail(value);
+        else delete merged[key];
+      }
+    }
+
+    return merged;
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -1489,48 +1660,74 @@ function CreateAllocationModal({ onClose, onSuccess }) {
     setError('');
 
     if (!formData.allocatedTo) {
-      setError('Select an employee to assign to');
+      setError('Select an employee to assign this allocation to');
       setLoading(false);
       return;
     }
-    if (!formData.itemId) {
-      setError('Select an item to allocate');
+
+    const selectedSlots = EDIT_INVENTORY_SLOTS.filter((slot) => slotSelections[slot.kind]);
+    if (!selectedSlots.length) {
+      setError('Select at least one asset: monitor, keyboard, mouse, mobile, or CPU');
       setLoading(false);
       return;
     }
 
     try {
-      const selectedUser = users.find((user) => user._id === formData.allocatedTo);
-      const selectedItem =
-        formData.itemType === 'system'
-          ? systems.find((system) => system._id === formData.itemId)
-          : inventoryItems.find((item) => item._id === formData.itemId);
+      const sourceDetails = buildSourceDetails();
+      const replacedIds = new Set();
 
-      if (formData.itemType === 'system') {
-        await workstationsAPI.allocate(formData.itemId, {
-          userId: formData.allocatedTo,
-          purpose: formData.purpose || 'Workstation allocation',
-          notes: formData.purpose || undefined,
-          acknowledge: true,
-        });
-      } else {
+      for (const slot of EDIT_INVENTORY_SLOTS) {
+        const selectedId = slotSelections[slot.kind];
+        const current = activeByKind[slot.kind];
+        const currentId = inventoryItemId(current);
+
+        if (!selectedId || (currentId && String(selectedId) === String(currentId))) {
+          continue;
+        }
+
+        if (currentId && String(selectedId) !== String(currentId)) {
+          await allocationsAPI.replaceItem(current._id, {
+            item: selectedId,
+            componentKind: slot.kind,
+            reason: `Replaced ${COMPONENT_KIND_LABELS[slot.kind] || slot.kind} from add allocation`,
+            purpose: formData.purpose,
+          });
+          replacedIds.add(String(current._id));
+          continue;
+        }
+
+        const item = resolveSelectedItem(slot.kind);
         await allocationsAPI.create({
           itemType: 'inventory',
-          item: formData.itemId,
+          item: selectedId,
           itemModel: 'InventoryItem',
-          itemName: selectedItem?.name,
-          itemCode:
-            selectedItem?.bylineDeviceId ||
-            selectedItem?.itemCode ||
-            selectedItem?.serialNumber,
+          itemName: item?.name,
+          itemCode: item?.bylineDeviceId || item?.itemCode || item?.serialNumber,
           allocatedTo: formData.allocatedTo,
-          allocatedToName: selectedUser?.name,
-          quantity: Number(formData.quantity) || 1,
+          allocatedToName: formData.employeeName,
+          componentKind: slot.kind,
+          quantity: 1,
           purpose: formData.purpose,
           expectedReturnDate: formData.expectedReturnDate || undefined,
           status: 'active',
+          sourceDetails,
         });
       }
+
+      const refreshed = await allocationsAPI.getAll({ allocatedTo: formData.allocatedTo });
+      const idsToUpdate = (refreshed.data?.allocations || [])
+        .filter((allocation) => ACTIVE_ROW_STATUSES.has(allocation.status))
+        .map((allocation) => allocation._id)
+        .filter((id) => !replacedIds.has(String(id)));
+
+      if (idsToUpdate.length) {
+        const updates = { purpose: formData.purpose, sourceDetails };
+        if (formData.expectedReturnDate) {
+          updates.expectedReturnDate = formData.expectedReturnDate;
+        }
+        await allocationsAPI.bulkUpdate(idsToUpdate, updates);
+      }
+
       onSuccess();
     } catch (err) {
       setError(apiError(err, 'Failed to create allocation'));
@@ -1538,23 +1735,6 @@ function CreateAllocationModal({ onClose, onSuccess }) {
       setLoading(false);
     }
   };
-
-  const itemOptions = filteredItems.map((item) => {
-    if (formData.itemType === 'system') {
-      const code = item.workstationId || item.systemId || 'Workstation';
-      return {
-        value: item._id,
-        label: `${code} — ${item.name || 'Unnamed'}${item.location ? ` (${item.location})` : ''}`,
-      };
-    }
-    const code =
-      item.bylineDeviceId || item.itemCode || item.serialNumber || item.deviceType || 'Item';
-    const brand = item.brand ? ` · ${item.brand}` : '';
-    return {
-      value: item._id,
-      label: `${code} — ${item.name || item.deviceType || 'Inventory'}${brand}`,
-    };
-  });
 
   const formatUserOption = (user) => ({
     value: user._id,
@@ -1569,44 +1749,67 @@ function CreateAllocationModal({ onClose, onSuccess }) {
       : []),
   ];
 
-  const selectedItem =
-    formData.itemType === 'system'
-      ? systems.find((system) => system._id === formData.itemId)
-      : inventoryItems.find((item) => item._id === formData.itemId);
+  const cpuDerived = derivedByKind.cpu || {};
+  const peripheralSlots = EDIT_INVENTORY_SLOTS.filter((slot) => slot.section === 'peripherals');
+  const mobileSlot = EDIT_INVENTORY_SLOTS.find((slot) => slot.section === 'mobile');
+  const cpuSlot = EDIT_INVENTORY_SLOTS.find((slot) => slot.section === 'cpu');
 
-  const ensureSelectedItemOption = () => {
-    if (!selectedItem || itemOptions.some((option) => option.value === selectedItem._id)) {
-      return itemOptions;
-    }
-    if (formData.itemType === 'system') {
-      const code = selectedItem.workstationId || selectedItem.systemId || 'Workstation';
-      return [
-        ...itemOptions,
-        {
-          value: selectedItem._id,
-          label: `${code} — ${selectedItem.name || 'Unnamed'}`,
-        },
-      ];
-    }
-    const code =
-      selectedItem.bylineDeviceId ||
-      selectedItem.itemCode ||
-      selectedItem.serialNumber ||
-      'Item';
-    return [
-      ...itemOptions,
-      {
-        value: selectedItem._id,
-        label: `${code} — ${selectedItem.name || selectedItem.deviceType || 'Inventory'}`,
-      },
-    ];
+  const isSlotReplacing = (kind) => {
+    const selectedId = slotSelections[kind];
+    const currentId = inventoryItemId(activeByKind[kind]);
+    return Boolean(selectedId && currentId && String(selectedId) !== String(currentId));
   };
 
-  const visibleItemOptions = ensureSelectedItemOption();
+  const renderSlotPicker = (slot, extraDetails = []) => (
+    <InventorySlotPicker
+      key={slot.kind}
+      label={COMPONENT_KIND_LABELS[slot.kind]}
+      kind={slot.kind}
+      selectedItemId={slotSelections[slot.kind] || ''}
+      onSelect={(value) =>
+        setSlotSelections((prev) => ({ ...prev, [slot.kind]: value }))
+      }
+      inventoryItems={inventoryItems}
+      currentItem={activeByKind[slot.kind]?.item}
+      selectedItem={resolveSelectedItem(slot.kind)}
+      search={slotSearches[slot.kind] || ''}
+      onSearchChange={(value) =>
+        setSlotSearches((prev) => ({ ...prev, [slot.kind]: value }))
+      }
+      isReplacing={isSlotReplacing(slot.kind)}
+      details={extraDetails}
+    />
+  );
 
   return (
-    <Modal isOpen onClose={onClose} title="Add Allocation" size="lg">
-      <form onSubmit={handleSubmit} className="space-y-4">
+    <Modal
+      isOpen
+      onClose={onClose}
+      title="Add Allocation"
+      size="full"
+      footer={
+        <>
+          <p className="mr-auto hidden text-xs text-charcoal-500 sm:block">
+            {filledDetailCount} of {detailFields.length} details filled
+          </p>
+          <div className="flex gap-3">
+            <Button type="button" variant="outline" onClick={onClose} disabled={loading}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="add-allocation-form"
+              variant="primary"
+              loading={loading}
+              disabled={loadingLists || loadingEmployee || !users.length}
+            >
+              {activeExistingCount ? 'Save Allocation' : 'Create Allocation'}
+            </Button>
+          </div>
+        </>
+      }
+    >
+      <form id="add-allocation-form" onSubmit={handleSubmit} className="space-y-5">
         {error && (
           <div className="rounded-lg border border-danger-200 bg-danger-50 px-4 py-3 text-sm text-danger-700">
             {error}
@@ -1618,121 +1821,162 @@ function CreateAllocationModal({ onClose, onSuccess }) {
           </div>
         )}
 
-        {loadingLists ? (
-          <div className="flex justify-center py-6">
-            <Spinner />
-          </div>
-        ) : (
-          <>
-            <Select
-              label="Item Type"
-              value={formData.itemType}
-              onChange={(e) =>
-                setFormData({ ...formData, itemType: e.target.value, itemId: '' })
-              }
-              options={[
-                { value: 'system', label: 'Workstation / IT System' },
-                { value: 'inventory', label: 'Inventory Item' },
-              ]}
-            />
-
-            <Input
-              label="Search items"
-              value={itemSearch}
-              onChange={(e) => setItemSearch(e.target.value)}
-              placeholder="Filter by ID, name, serial, brand…"
-            />
-
-            <Select
-              label={formData.itemType === 'system' ? 'Unassigned workstation' : 'Available inventory item'}
-              value={formData.itemId}
-              onChange={(e) => setFormData({ ...formData, itemId: e.target.value })}
-              required
-              placeholder={
-                visibleItemOptions.length
-                  ? 'Select item'
-                  : formData.itemType === 'system'
-                    ? 'No unassigned workstations available'
-                    : 'No available inventory items'
-              }
-              options={visibleItemOptions}
-            />
-
+        <EditSection
+          title="Assignment"
+          description="Choose the employee. If they already have a kit, their current assets and workstation details load here so you can fill what is missing."
+        >
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <Input
               label="Search employees"
               value={userSearch}
               onChange={(e) => setUserSearch(e.target.value)}
               placeholder="Filter by name, employee code, email…"
+              disabled={loadingLists}
             />
-
             <Select
               label="Assign To"
               value={formData.allocatedTo}
-              onChange={(e) => setFormData({ ...formData, allocatedTo: e.target.value })}
+              onChange={(e) => handleAssigneeChange(e.target.value)}
               required
+              disabled={loadingLists}
               placeholder={
-                userOptions.length
-                  ? 'Select employee'
-                  : users.length
-                    ? 'No employees match your search'
-                    : 'No employees found'
+                loadingLists
+                  ? 'Loading employees…'
+                  : userOptions.length
+                    ? 'Select employee'
+                    : users.length
+                      ? 'No employees match your search'
+                      : 'No employees found'
               }
               options={userOptions}
             />
-
-            {formData.itemType === 'inventory' && (
-              <Input
-                label="Quantity"
-                type="number"
-                min="1"
-                value={formData.quantity}
-                onChange={(e) => setFormData({ ...formData, quantity: e.target.value })}
-                required
-              />
-            )}
-
             <Input
               label="Expected Return Date"
               type="date"
               value={formData.expectedReturnDate}
-              onChange={(e) =>
-                setFormData({ ...formData, expectedReturnDate: e.target.value })
-              }
+              onChange={(e) => setField('expectedReturnDate', e.target.value)}
             />
-
-            <Textarea
-              label="Purpose"
-              value={formData.purpose}
-              onChange={(e) => setFormData({ ...formData, purpose: e.target.value })}
-              rows={3}
-              placeholder="Why is this being allocated?"
-            />
-
-            <p className="text-xs text-charcoal-500">
-              Showing {filteredUsers.length} employee{filteredUsers.length === 1 ? '' : 's'} and{' '}
-              {filteredItems.length} available item{filteredItems.length === 1 ? '' : 's'}.
-              Already-assigned assets are hidden so you can allocate cleanly to existing users.
+          </div>
+          {loadingEmployee && (
+            <div className="mt-3 flex items-center gap-2 text-sm text-charcoal-500">
+              <Spinner size="sm" />
+              Loading this employee’s current allocation…
+            </div>
+          )}
+          {activeExistingCount > 0 && !loadingEmployee && (
+            <p className="mt-3 text-sm text-charcoal-600">
+              This employee already has {activeExistingCount} linked asset
+              {activeExistingCount === 1 ? '' : 's'}. Changing a selected item replaces the
+              current one. Blank detail fields below are the ones still missing.
             </p>
-          </>
-        )}
+          )}
+        </EditSection>
 
-        <div className="flex justify-end gap-3 pt-2">
-          <Button variant="outline" onClick={onClose} disabled={loading}>
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            variant="primary"
-            loading={loading}
-            disabled={
-              loadingLists ||
-              !users.length ||
-              (formData.itemType === 'system' ? !systems.length : !inventoryItems.length)
-            }
-          >
-            Create Allocation
-          </Button>
-        </div>
+        <EditSection
+          title="Employee / Workstation"
+          description="Workstation identity shown on the allocation row. Employee code, name, and role come from the selected user and can be corrected."
+        >
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <Input
+              label="Device ID"
+              value={formData.deviceId}
+              onChange={(e) => setField('deviceId', e.target.value)}
+              placeholder="BYL|SYS|01"
+            />
+            <Input
+              label="Employee Code"
+              value={formData.employeeCode}
+              onChange={(e) => setField('employeeCode', e.target.value)}
+              placeholder="Employee code"
+            />
+            <Input
+              label="Employee Name"
+              value={formData.employeeName}
+              onChange={(e) => setField('employeeName', e.target.value)}
+              placeholder="Employee name"
+            />
+            <Input
+              label="Role"
+              value={formData.role}
+              onChange={(e) => setField('role', e.target.value)}
+              placeholder="Department or role"
+            />
+            <Input
+              label="Device"
+              value={formData.device}
+              onChange={(e) => setField('device', e.target.value)}
+              placeholder={cpuDerived.device || 'DESKTOP, LAPTOP…'}
+            />
+          </div>
+        </EditSection>
+
+        <EditSection
+          title="Peripherals"
+          description="Monitor, keyboard, and mouse. Make and serial are taken from the inventory item."
+        >
+          {loadingLists ? (
+            <div className="flex justify-center py-6">
+              <Spinner />
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-3">
+              {peripheralSlots.map((slot) => renderSlotPicker(slot))}
+            </div>
+          )}
+        </EditSection>
+
+        <EditSection
+          title="Mobile"
+          description="Mobile make and serial come from the selected inventory item."
+          accent
+        >
+          {loadingLists ? (
+            <div className="flex justify-center py-4">
+              <Spinner />
+            </div>
+          ) : (
+            renderSlotPicker(mobileSlot)
+          )}
+        </EditSection>
+
+        <EditSection
+          title="CPU & specifications"
+          description="CPU box, serial, processor, GPU, RAM, and storage come from the selected system."
+        >
+          {loadingLists ? (
+            <div className="flex justify-center py-4">
+              <Spinner />
+            </div>
+          ) : (
+            renderSlotPicker(cpuSlot, [
+              { label: 'CPU', value: cpuDerived.processor },
+              { label: 'GPU', value: cpuDerived.gpu },
+              { label: 'RAM', value: cpuDerived.ram },
+              { label: 'HDD', value: cpuDerived.hdd },
+            ])
+          )}
+        </EditSection>
+
+        <EditSection
+          title="Details on this allocation"
+          description={`${filledDetailCount} of ${detailFields.length} details filled. These are the columns on the allocation row.`}
+        >
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {detailFields.map((field) => (
+              <DetailField key={field.label} label={field.label} value={cleanDetail(field.value)} />
+            ))}
+          </div>
+        </EditSection>
+
+        <EditSection title="Purpose">
+          <Textarea
+            label="Purpose / notes"
+            value={formData.purpose}
+            onChange={(e) => setField('purpose', e.target.value)}
+            rows={3}
+            placeholder="Why is this being allocated?"
+          />
+        </EditSection>
       </form>
     </Modal>
   );

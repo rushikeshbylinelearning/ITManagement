@@ -100,6 +100,7 @@ export const dashboardAPI = {
 
 export const inventoryAPI = {
   getAll: (params) => api.get('/inventory', { params }),
+  getBrands: (params) => api.get('/inventory/brands', { params }),
   getById: (id) => api.get(`/inventory/${id}`),
   create: (data) => api.post('/inventory', data),
   update: (id, data) => api.put(`/inventory/${id}`, data),
@@ -117,6 +118,16 @@ export const inventoryAPI = {
   downloadTemplate: () => api.get('/inventory/template', { responseType: 'blob' }),
   exportExcel: () => api.get('/inventory/export/excel', { responseType: 'blob' }),
   generateQR: (id) => api.post(`/inventory/${id}/qr`),
+  uploadBillImage: (file) => {
+    const formData = new FormData();
+    formData.append('billImage', file);
+    return api.post('/inventory/bill-image', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+  },
+  getBillImageBlob: (fileId) =>
+    api.get(`/inventory/bill-image/${fileId}`, { responseType: 'blob' }),
+  deleteBillImage: (fileId) => api.delete(`/inventory/bill-image/${fileId}`),
 };
 
 export const hrInventoryAPI = {
@@ -187,6 +198,26 @@ export const allocationsAPI = {
   bulkDelete: (ids) => api.post('/allocations/bulk-delete', { ids }),
   bulkUpdate: (ids, updates) => api.put('/allocations/bulk-update', { ids, updates }),
   bulkExport: (ids) => api.post('/allocations/bulk-export', { ids }, { responseType: 'blob' }),
+};
+
+export const employeeKitsAPI = {
+  getAll: (params) => api.get('/employee-kits', { params }),
+  getByUser: (userId) => api.get(`/employee-kits/${userId}`),
+};
+
+export const softwareAccountsAPI = {
+  getAll: (params) => api.get('/software-accounts', { params }),
+  create: (data) => api.post('/software-accounts', data),
+  importExcel: (file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return api.post('/software-accounts/import', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 120000,
+    });
+  },
+  update: (id, data) => api.put(`/software-accounts/${id}`, data),
+  delete: (id) => api.delete(`/software-accounts/${id}`),
 };
 
 export const uploadAPI = {

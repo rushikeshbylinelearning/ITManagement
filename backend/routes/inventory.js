@@ -8,15 +8,86 @@ const InventoryItem = require('../models/InventoryItem');
 const Allocation = require('../models/Allocation');
 const ITSystem = require('../models/ITSystem');
 const { auth, adminOrManager } = require('../middleware');
-const { uploadDocument, handleMulterError } = require('../middleware/upload');
+const { uploadDocument, uploadBillImage, handleMulterError } = require('../middleware/upload');
 const { validatePagination, asyncHandler, buildSort } = require('../utils');
 const csvHelpers = require('../utils/csvHelpers');
 const bylineDeviceIdService = require('../services/bylineDeviceIdService');
 const qrCodeService = require('../services/qrCodeService');
+const gridfsService = require('../services/gridfsService');
 
 /**
  * Normalize device type to standard category
  */
+function escapeRegex(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+const CATEGORY_PATTERNS = {
+  CPU: /cpu|cabinet/i,
+  Monitors: /monitor/i,
+  Keyboards: /keyboard/i,
+  Mouse: /mouse/i,
+  Cables: /cable/i,
+  UPS: /\bups\b/i,
+  Headphones: /headphone|headset/i,
+  'Pen Tablets': /pen tab/i,
+  Laptops: /laptop/i,
+  NAS: /\bnas\b/i,
+  Networking: /network|router|switch/i,
+  Storage: /storage|\bhdd\b|\bssd\b/i,
+  Printers: /printer/i,
+  Accessories: /accessor/i,
+  Consumables: /consumable/i,
+};
+
+function typeNameVariants(value) {
+  const trimmed = String(value || '').trim();
+  if (!trimmed) return [];
+  const variants = new Set([trimmed]);
+  const lower = trimmed.toLowerCase();
+  if (trimmed.length > 4 && lower.endsWith('s') && !lower.endsWith('ss')) {
+    variants.add(trimmed.slice(0, -1));
+  } else if (trimmed.length > 3 && !lower.endsWith('s')) {
+    variants.add(`${trimmed}s`);
+  }
+  return [...variants];
+}
+
+function exactNameMatcher(value) {
+  return {
+    $in: typeNameVariants(value).map(
+      (variant) => new RegExp(`^\\s*${escapeRegex(variant)}\\s*$`, 'i')
+    ),
+  };
+}
+
+function itemTypeScopes({ deviceType, category }) {
+  const scopes = [];
+  const device = String(deviceType || '').trim();
+  const group = String(category || '').trim();
+
+  if (device) {
+    const nameMatch = exactNameMatcher(device);
+    scopes.push({ $or: [{ deviceType: nameMatch }, { category: nameMatch }] });
+  }
+
+  if (group) {
+    const pattern = CATEGORY_PATTERNS[group];
+    if (pattern) {
+      scopes.push({
+        $or: [
+          { deviceType: pattern },
+          { category: pattern },
+        ],
+      });
+    } else {
+      scopes.push({ category: group });
+    }
+  }
+
+  return scopes;
+}
+
 function normalizeCategory(deviceName) {
   if (!deviceName) return 'Other';
   
@@ -44,15 +115,21 @@ function normalizeCategory(deviceName) {
 }
 
 router.get('/', auth, asyncHandler(async (req, res) => {
-  const { page = 1, limit = 10, category, status, search, sortBy, sortOrder, trackingMode, deviceType, assetStatus } = req.query;
+  const { page = 1, limit = 10, category, status, search, sortBy, sortOrder, trackingMode, deviceType, assetStatus, brand } = req.query;
   const { page: validPage, limit: validLimit } = validatePagination(page, limit);
   
   const query = { isRetired: { $ne: true } }; // Exclude retired items by default
-  if (category) query.category = category;
   if (status) query.status = status;
   if (trackingMode) query.trackingMode = trackingMode;
-  if (deviceType) query.deviceType = deviceType;
   if (assetStatus) query.assetStatus = assetStatus;
+  const typeScopes = itemTypeScopes({ deviceType, category });
+  if (typeScopes.length) query.$and = typeScopes;
+  if (brand && String(brand).trim()) {
+    query.brand = {
+      $regex: `^\\s*${escapeRegex(String(brand).trim())}\\s*$`,
+      $options: 'i',
+    };
+  }
   if (search) {
     query.$or = [
       { itemCode: { $regex: search, $options: 'i' } },
@@ -163,6 +240,94 @@ router.get('/', auth, asyncHandler(async (req, res) => {
   });
 }));
 
+router.get('/brands', auth, asyncHandler(async (req, res) => {
+  const match = {
+    isRetired: { $ne: true },
+    brand: { $exists: true, $nin: [null, ''] },
+  };
+  const scopes = itemTypeScopes(req.query);
+  if (scopes.length) match.$and = scopes;
+
+  const rows = await InventoryItem.aggregate([
+    {
+      $match: match,
+    },
+    { $project: { brand: { $trim: { input: '$brand' } } } },
+    { $match: { brand: { $ne: '' } } },
+    {
+      $group: {
+        _id: { $toLower: '$brand' },
+        brand: { $first: '$brand' },
+      },
+    },
+    { $sort: { brand: 1 } },
+  ]);
+
+  res.json({
+    success: true,
+    brands: rows.map((row) => row.brand),
+  });
+}));
+
+router.post(
+  '/bill-image',
+  auth,
+  adminOrManager,
+  uploadBillImage.single('billImage'),
+  handleMulterError,
+  asyncHandler(async (req, res) => {
+    if (!req.file) {
+      return res.status(400).json({ success: false, msg: 'No bill image uploaded' });
+    }
+
+    const billImage = await gridfsService.uploadBuffer({
+      buffer: req.file.buffer,
+      filename: req.file.originalname,
+      contentType: req.file.mimetype,
+      metadata: {
+        uploadedBy: req.user._id,
+        purpose: 'inventory-bill',
+      },
+    });
+
+    res.status(201).json({
+      success: true,
+      msg: 'Bill image uploaded successfully',
+      billImage,
+    });
+  })
+);
+
+router.get(
+  '/bill-image/:fileId',
+  auth,
+  asyncHandler(async (req, res) => {
+    const result = await gridfsService.getFileStream(req.params.fileId);
+    if (!result) {
+      return res.status(404).json({ success: false, msg: 'Bill image not found' });
+    }
+
+    res.set('Content-Type', result.file.contentType || 'application/octet-stream');
+    res.set('Cache-Control', 'private, max-age=3600');
+    result.stream.on('error', () => {
+      if (!res.headersSent) {
+        res.status(404).json({ success: false, msg: 'Bill image not found' });
+      }
+    });
+    result.stream.pipe(res);
+  })
+);
+
+router.delete(
+  '/bill-image/:fileId',
+  auth,
+  adminOrManager,
+  asyncHandler(async (req, res) => {
+    await gridfsService.deleteFile(req.params.fileId);
+    res.json({ success: true, msg: 'Bill image deleted' });
+  })
+);
+
 router.get('/:id', auth, asyncHandler(async (req, res) => {
   const item = await InventoryItem.findById(req.params.id);
   if (!item) return res.status(404).json({ success: false, msg: 'Item not found' });
@@ -191,8 +356,17 @@ router.post('/', auth, adminOrManager, asyncHandler(async (req, res) => {
 }));
 
 router.put('/:id', auth, adminOrManager, asyncHandler(async (req, res) => {
+  const existing = await InventoryItem.findById(req.params.id).select('billImage');
+  if (!existing) return res.status(404).json({ success: false, msg: 'Item not found' });
+
   const item = await InventoryItem.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
-  if (!item) return res.status(404).json({ success: false, msg: 'Item not found' });
+
+  const prevFileId = existing.billImage?.fileId?.toString();
+  const nextFileId = item.billImage?.fileId?.toString();
+  if (prevFileId && prevFileId !== nextFileId) {
+    gridfsService.deleteFile(prevFileId).catch(() => {});
+  }
+
   res.json({ success: true, msg: 'Item updated successfully', item });
 }));
 

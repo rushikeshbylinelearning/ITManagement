@@ -14,6 +14,7 @@ module.exports = {
   SystemAuditEvent: require('./SystemAuditEvent'),
   Allocation: require('./Allocation'),
   SoftwareInstallation: require('./SoftwareInstallation'),
+  SoftwareAccount: require('./SoftwareAccount'),
   AssetTransaction: require('./AssetTransaction'),
 
   Announcement: require('./Announcement'),

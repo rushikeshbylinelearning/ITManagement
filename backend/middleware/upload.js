@@ -118,6 +118,22 @@ const uploadMultiple = multer({
   },
 });
 
+const uploadBillImage = multer({
+  storage: multer.memoryStorage(),
+  fileFilter: (req, file, cb) => {
+    const allowedTypes = /jpeg|jpg|png|webp|gif/;
+    const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
+    const mimetype = /image\/(jpeg|jpg|png|webp|gif)/.test(file.mimetype);
+    if (extname && mimetype) {
+      return cb(null, true);
+    }
+    cb(new Error('Invalid file type. Only JPG, PNG, WEBP, or GIF images are allowed.'));
+  },
+  limits: {
+    fileSize: 5 * 1024 * 1024, // 5MB
+  },
+});
+
 /**
  * Error handler for multer
  */
@@ -157,6 +173,7 @@ const handleMulterError = (err, req, res, next) => {
 module.exports = {
   upload,
   uploadImage,
+  uploadBillImage,
   uploadDocument,
   uploadMultiple,
   handleMulterError,

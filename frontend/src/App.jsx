@@ -8,6 +8,7 @@ import {
   DashboardPage,
   WorkstationsPage,
   WorkstationDetailsPage,
+  EmployeeKitPage,
   InventoryPage,
   HRInventoryPage,
   RoboticsInventoryPage,
@@ -42,6 +43,7 @@ function App() {
 
                     {/* Workstations */}
                     <Route path="/workstations" element={<WorkstationsPage />} />
+                    <Route path="/workstations/employee/:userId" element={<EmployeeKitPage />} />
                     <Route path="/workstations/:id" element={<WorkstationDetailsPage />} />
 
                     {/* Inventory Management */}

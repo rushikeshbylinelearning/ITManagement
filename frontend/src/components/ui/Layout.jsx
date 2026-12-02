@@ -59,7 +59,7 @@ const Layout = ({ children }) => {
 
   const navItems = [
     { path: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { path: '/workstations', label: isStaff ? 'Workstations' : 'My Workstation', icon: PcCase },
+    { path: '/workstations', label: isStaff ? 'Workstation Kits' : 'My Workstation Kit', icon: PcCase },
     { path: '/inventory', label: 'IT Inventory', icon: Package },
     { path: '/allocations', label: isStaff ? 'Allocations' : 'My Allocations', icon: GitBranch },
   ];

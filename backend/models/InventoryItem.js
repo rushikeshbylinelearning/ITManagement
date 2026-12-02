@@ -168,6 +168,25 @@ const inventoryItemSchema = new mongoose.Schema(
     invoiceDate: {
       type: Date,
     },
+    billImage: {
+      fileId: {
+        type: mongoose.Schema.Types.ObjectId,
+      },
+      filename: {
+        type: String,
+        trim: true,
+      },
+      contentType: {
+        type: String,
+        trim: true,
+      },
+      size: {
+        type: Number,
+      },
+      uploadedAt: {
+        type: Date,
+      },
+    },
     warrantyYears: {
       type: Number,
       min: 0,
