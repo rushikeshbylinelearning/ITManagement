@@ -6,6 +6,7 @@ const XLSX = require('xlsx');
 const router = express.Router();
 const InventoryItem = require('../models/InventoryItem');
 const Allocation = require('../models/Allocation');
+const AssetTransaction = require('../models/AssetTransaction');
 const ITSystem = require('../models/ITSystem');
 const { auth, adminOrManager } = require('../middleware');
 const { uploadDocument, uploadBillImage, handleMulterError } = require('../middleware/upload');
@@ -370,13 +371,60 @@ router.put('/:id', auth, adminOrManager, asyncHandler(async (req, res) => {
   res.json({ success: true, msg: 'Item updated successfully', item });
 }));
 
-// Check if item has allocation history
+// Get full allocation history / trail for an inventory item
 router.get('/:id/allocation-history', auth, asyncHandler(async (req, res) => {
-  const allocations = await Allocation.find({ item: req.params.id, itemModel: 'InventoryItem' });
+  const [allocations, reassignmentTransactions] = await Promise.all([
+    Allocation.find({ item: req.params.id, itemModel: 'InventoryItem' })
+      .populate('allocatedTo', 'name email referenceCode employeeId department')
+      .populate('createdBy', 'name')
+      .populate('returnedBy', 'name')
+      .sort({ allocationDate: -1, createdAt: -1 })
+      .lean(),
+    AssetTransaction.find({
+      inventoryItem: req.params.id,
+      action: 'allocation_updated',
+      'previousValue.allocatedToName': { $exists: true },
+    })
+      .populate('performedBy', 'name')
+      .sort({ createdAt: -1 })
+      .lean(),
+  ]);
+
+  const history = allocations.map((alloc) => ({
+    _id: alloc._id,
+    allocationId: alloc.allocationId,
+    status: alloc.status,
+    allocatedTo: alloc.allocatedTo || null,
+    allocatedToName: alloc.allocatedTo?.name || alloc.allocatedToName || 'Unknown',
+    employeeCode: alloc.allocatedTo?.referenceCode || alloc.allocatedTo?.employeeId || null,
+    department: alloc.allocatedTo?.department || null,
+    allocationDate: alloc.allocationDate || alloc.createdAt,
+    actualReturnDate: alloc.actualReturnDate || null,
+    expectedReturnDate: alloc.expectedReturnDate || null,
+    createdAt: alloc.createdAt,
+    updatedAt: alloc.updatedAt,
+    createdBy: alloc.createdBy || null,
+    returnedBy: alloc.returnedBy || null,
+    condition: alloc.condition || {},
+    purpose: alloc.purpose || null,
+    notes: alloc.notes || null,
+    returnNotes: alloc.returnNotes || null,
+    quantity: alloc.quantity || 1,
+  }));
+
   res.json({
     success: true,
     hasHistory: allocations.length > 0,
     allocationCount: allocations.length,
+    history,
+    reassignments: reassignmentTransactions.map((tx) => ({
+      _id: tx._id,
+      fromName: tx.previousValue?.allocatedToName || 'Unknown',
+      toName: tx.newValue?.allocatedToName || 'Unknown',
+      performedBy: tx.performedBy || null,
+      reason: tx.reason || null,
+      timestamp: tx.createdAt,
+    })),
   });
 }));
 

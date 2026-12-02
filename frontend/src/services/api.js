@@ -218,6 +218,7 @@ export const softwareAccountsAPI = {
   },
   update: (id, data) => api.put(`/software-accounts/${id}`, data),
   delete: (id) => api.delete(`/software-accounts/${id}`),
+  bulkDelete: (ids) => api.post('/software-accounts/bulk-delete', { ids }),
 };
 
 export const uploadAPI = {

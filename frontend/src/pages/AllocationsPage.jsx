@@ -128,6 +128,9 @@ const buildAllocationRows = (allocations) => {
   const groups = new Map();
 
   for (const allocation of allocations) {
+    // Returned items/rows should not appear again as rows in Asset Allocation;
+    // their history is preserved in each item's Assignment Trail in IT Inventory.
+    if (allocation.status === 'returned') continue;
     const key = allocationGroupKey(allocation);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(allocation);
@@ -788,7 +791,6 @@ export function AllocationsPage() {
                   {[
                     { value: 'all', label: 'All' },
                     { value: 'active', label: 'Active' },
-                    { value: 'returned', label: 'Returned' },
                     { value: 'replaced', label: 'Replaced' },
                     { value: 'overdue', label: 'Overdue' },
                     { value: 'cancelled', label: 'Cancelled' },

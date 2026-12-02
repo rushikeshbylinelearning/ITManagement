@@ -165,6 +165,20 @@ export function SoftwareAccountsSection({ canManage }) {
                 Dismiss
               </Button>
             </div>
+            {importResult.firstNameMatches?.length > 0 && (
+              <div>
+                <p className="font-medium text-info-700">
+                  {importResult.firstNameMatches.length} name(s) matched by first name only. Please check:
+                </p>
+                <ul className="mt-1 max-h-40 list-disc overflow-y-auto pl-5 text-charcoal-600">
+                  {importResult.firstNameMatches.map((item, index) => (
+                    <li key={`fn-${item.row}-${index}`}>
+                      Row {item.row} ({item.account}): &quot;{item.name}&quot; → {item.matchedTo}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {importResult.unmatched.length > 0 && (
               <div>
                 <p className="font-medium text-warning-700">

@@ -13,6 +13,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   CalendarDays,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
@@ -63,6 +64,10 @@ const Layout = ({ children }) => {
     { path: '/inventory', label: 'IT Inventory', icon: Package },
     { path: '/allocations', label: isStaff ? 'Allocations' : 'My Allocations', icon: GitBranch },
   ];
+
+  if (isStaff || isSuperAdmin) {
+    navItems.push({ path: '/accounts-sheet', label: 'Accounts Sheet', icon: FileSpreadsheet });
+  }
 
   if (isManager) {
     navItems.push({ path: '/users', label: 'Users', icon: Users });

@@ -715,6 +715,9 @@ router.put('/bulk-update', auth, adminOrManager, asyncHandler(async (req, res) =
       transactions.push({
         action: 'allocation_updated',
         allocation: allocation._id,
+        ...(allocation.itemModel === 'InventoryItem'
+          ? { inventoryItem: allocation.item }
+          : {}),
         previousValue,
         newValue,
         reason: 'Bulk update operation',

@@ -85,6 +85,20 @@ router.post(
   })
 );
 
+router.post(
+  '/bulk-delete',
+  auth,
+  canManageAccounts,
+  asyncHandler(async (req, res) => {
+    const { deletedCount } = await softwareAccountService.bulkDeleteAccounts(req.body?.ids);
+    res.json({
+      success: true,
+      msg: `Deleted ${deletedCount} login record${deletedCount === 1 ? '' : 's'}`,
+      deletedCount,
+    });
+  })
+);
+
 router.put(
   '/:id',
   auth,

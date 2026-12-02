@@ -15,6 +15,7 @@ const { AppError } = require('../utils/errorHandler');
 
 const STATUSES = ['active', 'cancelled', 'expired'];
 const UPDATABLE_FIELDS = [
+  'srNo',
   'accountName',
   'loginId',
   'subscriptionType',
@@ -61,6 +62,10 @@ const parseExpiry = (value) => {
     const date = new Date(Date.UTC(year, Number(dmy[2]) - 1, Number(dmy[1])));
     return Number.isNaN(date.getTime()) ? undefined : date;
   }
+
+  // Without a 4-digit year, JavaScript guesses one (e.g. "9-Jul" becomes 2001).
+  // Treat such values as unknown rather than storing a wrong date.
+  if (!/\b\d{4}\b/.test(text)) return undefined;
 
   const parsed = new Date(text);
   return Number.isNaN(parsed.getTime()) ? undefined : parsed;
@@ -162,12 +167,12 @@ const buildImportKey = (row) =>
  * email, referenceCode, employeeId and name. Each key maps to a set of user ids.
  */
 const buildUserIndex = (users) => {
-  const index = new Map();
+  const keys = new Map();
   const add = (key, id) => {
     const normalized = cleanCell(key).toLowerCase();
     if (!normalized) return;
-    if (!index.has(normalized)) index.set(normalized, new Set());
-    index.get(normalized).add(String(id));
+    if (!keys.has(normalized)) keys.set(normalized, new Set());
+    keys.get(normalized).add(String(id));
   };
   for (const user of users) {
     add(user.email, user._id);
@@ -175,12 +180,34 @@ const buildUserIndex = (users) => {
     add(user.employeeId, user._id);
     add(user.name, user._id);
   }
-  return index;
+  return { keys, users };
+};
+
+const normalizeWords = (value) =>
+  cleanCell(value)
+    .toLowerCase()
+    .replace(/\./g, '')
+    .split(/\s+/)
+    .filter(Boolean);
+
+/**
+ * Sheet names are often first names only ("Aniket") or a first name with a
+ * surname initial ("Hrishikesh T.S"). A user matches when the first word is the
+ * same and, for a two-word name, the second word is a short initial that
+ * matches the user's surname. Full names like "Ravi Kumar" never fuzzy-match.
+ */
+const firstNameMatches = (tokenName, userName) => {
+  const t = normalizeWords(tokenName);
+  const u = normalizeWords(userName);
+  if (!t.length || !u.length || t[0] !== u[0]) return false;
+  if (t.length === 1) return true;
+  return t.length === 2 && t[1].length <= 2 && u.length > 1 && u[1][0] === t[1][0];
 };
 
 /**
- * Returns { id } when exactly one user matches, { ambiguous: true } when several do,
- * or { id: null } when nobody matches.
+ * Returns { id, via } when a user matches, { id: null, ambiguous: true } when
+ * several users match, or { id: null } when nobody matches.
+ * via is 'exact' for name/email/employee code, or 'first-name' for the fallback.
  */
 const resolveAllocatedTo = (token, index) => {
   const { name, codes } = extractHints(token);
@@ -189,10 +216,16 @@ const resolveAllocatedTo = (token, index) => {
     .filter(Boolean);
 
   for (const key of keys) {
-    const ids = index.get(key);
-    if (ids && ids.size === 1) return { id: [...ids][0] };
+    const ids = index.keys.get(key);
+    if (ids && ids.size === 1) return { id: [...ids][0], via: 'exact' };
     if (ids && ids.size > 1) return { id: null, ambiguous: true };
   }
+
+  const candidates = index.users.filter((user) => firstNameMatches(name, user.name));
+  if (candidates.length === 1) {
+    return { id: String(candidates[0]._id), via: 'first-name', matchedName: candidates[0].name };
+  }
+  if (candidates.length > 1) return { id: null, ambiguous: true };
   return { id: null };
 };
 
@@ -215,6 +248,7 @@ const importFromFile = async ({ filePath, sourceName, actorId }) => {
     updated: 0,
     skipped: [],
     unmatched: [],
+    firstNameMatches: [],
     warnings,
   };
 
@@ -229,6 +263,14 @@ const importFromFile = async ({ filePath, sourceName, actorId }) => {
       const match = resolveAllocatedTo(token, index);
       if (match.id) {
         if (!allocatedTo.includes(match.id)) allocatedTo.push(match.id);
+        if (match.via === 'first-name') {
+          result.firstNameMatches.push({
+            row: row.sourceRow,
+            account: row.accountName,
+            name: token,
+            matchedTo: match.matchedName,
+          });
+        }
       } else {
         result.unmatched.push({
           row: row.sourceRow,
@@ -248,7 +290,9 @@ const importFromFile = async ({ filePath, sourceName, actorId }) => {
       subscriptionType: row.subscriptionType || undefined,
       importSource: sourceName,
     };
-    if (row.expiryDate) $set.expiryDate = row.expiryDate;
+    // The sheet is the source of truth for expiry. A blank or unreadable value
+    // clears any stale date from an earlier import (for example a 2001 guess).
+    $set.expiryDate = row.expiryDate || null;
     // Only overwrite allocations when the sheet names someone. Blank cells keep
     // allocations made in the app.
     if (row.allocatedTokens.length) $set.allocatedTo = allocatedTo;
@@ -259,7 +303,17 @@ const importFromFile = async ({ filePath, sourceName, actorId }) => {
 
     const { lastErrorObject } = await SoftwareAccount.findOneAndUpdate(
       { importKey: buildImportKey(row) },
-      { $set, $setOnInsert: { createdBy: actorId } },
+      {
+        $set,
+        $setOnInsert: {
+          createdBy: actorId,
+          // Keep the original expiry wording (e.g. "1-Oct" or "25th of month") when it
+          // cannot be stored as a date. Only set on insert, so later edits are kept.
+          ...(!row.expiryDate && row.expiryText
+            ? { notes: `Expiry as given: ${row.expiryText}` }
+            : {}),
+        },
+      },
       { upsert: true, new: true, rawResult: true, runValidators: true }
     );
 
@@ -365,6 +419,18 @@ const deleteAccount = async (id) => {
   return account;
 };
 
+const bulkDeleteAccounts = async (ids) => {
+  if (!Array.isArray(ids) || !ids.length) {
+    throw new AppError('Select at least one login record to delete', 400);
+  }
+  const uniqueIds = [...new Set(ids.map(String))];
+  if (uniqueIds.some((id) => !mongoose.isValidObjectId(id))) {
+    throw new AppError('Invalid login record id in delete list', 400);
+  }
+  const { deletedCount } = await SoftwareAccount.deleteMany({ _id: { $in: uniqueIds } });
+  return { deletedCount };
+};
+
 module.exports = {
   // Pure helpers (exported for tests)
   parseAccountWorkbook,
@@ -379,5 +445,6 @@ module.exports = {
   createAccount,
   updateAccount,
   deleteAccount,
+  bulkDeleteAccounts,
   STATUSES,
 };

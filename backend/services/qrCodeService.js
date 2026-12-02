@@ -13,6 +13,15 @@ class QRCodeService {
     this.baseURL = process.env.SCANNER_URL || 'https://itmanagement.bylinelms.com/scanner';
   }
 
+  sanitizeFilenamePart(value, fallback = 'item') {
+    const cleaned = String(value || '')
+      .trim()
+      .replace(/[^a-zA-Z0-9_-]+/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    return cleaned || fallback;
+  }
+
   workstationQrData(workstationId) {
     return workstationQrPayload(workstationId, this.baseURL);
   }
@@ -23,8 +32,10 @@ class QRCodeService {
    */
   async generateWorkstationQRCode(workstation) {
     try {
-      const qrData = this.workstationQrData(workstation.workstationId || workstation.systemId);
-      const filename = `workstation-${workstation.workstationId || workstation.systemId}-${Date.now()}.png`;
+      const workstationId = workstation.workstationId || workstation.systemId;
+      const qrData = this.workstationQrData(workstationId);
+      const safeId = this.sanitizeFilenamePart(workstationId, 'workstation');
+      const filename = `workstation-${safeId}-${Date.now()}.png`;
       const filepath = path.join(this.qrCodesDir, filename);
       await this.ensureQRDirectory();
       await QRCode.toFile(filepath, qrData, {
@@ -53,10 +64,11 @@ class QRCodeService {
   async generateAssetQRCode(asset) {
     try {
       // QR code data format: scanner URL with asset ID
-      const qrData = `${this.baseURL}?id=${asset.assetId}&type=asset`;
+      const qrData = `${this.baseURL}?id=${encodeURIComponent(asset.assetId)}&type=asset`;
       
-      // Generate filename
-      const filename = `asset-${asset.assetId}-${Date.now()}.png`;
+      // Generate filename (sanitize ID so slashes/special chars don't create invalid paths)
+      const safeId = this.sanitizeFilenamePart(asset.assetId, 'asset');
+      const filename = `asset-${safeId}-${Date.now()}.png`;
       const filepath = path.join(this.qrCodesDir, filename);
       
       // Ensure directory exists
@@ -91,10 +103,11 @@ class QRCodeService {
   async generateSystemQRCode(system) {
     try {
       // QR code data format: scanner URL with system ID
-      const qrData = `${this.baseURL}?id=${system.systemId}&type=system`;
+      const qrData = `${this.baseURL}?id=${encodeURIComponent(system.systemId)}&type=system`;
       
-      // Generate filename
-      const filename = `system-${system.systemId}-${Date.now()}.png`;
+      // Generate filename (sanitize ID so slashes/special chars don't create invalid paths)
+      const safeId = this.sanitizeFilenamePart(system.systemId, 'system');
+      const filename = `system-${safeId}-${Date.now()}.png`;
       const filepath = path.join(this.qrCodesDir, filename);
       
       // Ensure directory exists
@@ -128,7 +141,8 @@ class QRCodeService {
    */
   async generateCustomQRCode(data, prefix = 'custom') {
     try {
-      const filename = `${prefix}-${Date.now()}.png`;
+      const safePrefix = this.sanitizeFilenamePart(prefix, 'custom');
+      const filename = `${safePrefix}-${Date.now()}.png`;
       const filepath = path.join(this.qrCodesDir, filename);
       
       await this.ensureQRDirectory();

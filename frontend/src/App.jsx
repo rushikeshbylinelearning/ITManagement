@@ -14,6 +14,7 @@ import {
   RoboticsInventoryPage,
   UsersPage,
   AllocationsPage,
+  SoftwareAccountsSheetPage,
   SettingsPage,
   DeviceTypesTestPage,
   NotFoundPage,
@@ -63,6 +64,9 @@ function App() {
 
                     {/* Allocations */}
                     <Route path="/allocations" element={<AllocationsPage />} />
+
+                    {/* Accounts & Logins Excel Sheet */}
+                    <Route path="/accounts-sheet" element={<SoftwareAccountsSheetPage />} />
 
                     {/* Settings (Admin/Super Admin only) */}
                     <Route

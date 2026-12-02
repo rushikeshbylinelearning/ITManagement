@@ -76,6 +76,16 @@ describe('expiry and allocation parsing', () => {
     assert.equal(parseExpiry('Lifetime'), undefined);
   });
 
+  it('does not guess a year for dates like "9-Jul" or "1-Oct"', () => {
+    assert.equal(parseExpiry('9-Jul'), undefined);
+    assert.equal(parseExpiry('1-Oct'), undefined);
+  });
+
+  it('does not read recurring-date wording as a date', () => {
+    assert.equal(parseExpiry('29th - of month'), undefined);
+    assert.equal(parseExpiry('[Renewal every 25th of the month]'), undefined);
+  });
+
   it('splits "Allocated to" on commas, semicolons, slashes, ampersands and "and"', () => {
     assert.deepEqual(splitAllocatedTo('A, B; C / D & E and F'), ['A', 'B', 'C', 'D', 'E', 'F']);
   });
@@ -94,15 +104,45 @@ describe('matching "Allocated to" names to users', () => {
   ]);
 
   it('matches by exact name when unique', () => {
-    assert.deepEqual(resolveAllocatedTo('Asha Verma', index), { id: 'u1' });
+    assert.equal(resolveAllocatedTo('Asha Verma', index).id, 'u1');
   });
 
   it('matches by email', () => {
-    assert.deepEqual(resolveAllocatedTo('ravi.k@byline.com', index), { id: 'u3' });
+    assert.equal(resolveAllocatedTo('ravi.k@byline.com', index).id, 'u3');
   });
 
   it('matches by employee code in brackets, which resolves duplicate names', () => {
-    assert.deepEqual(resolveAllocatedTo('Ravi Kumar (EMP021)', index), { id: 'u2' });
+    assert.equal(resolveAllocatedTo('Ravi Kumar (EMP021)', index).id, 'u2');
+  });
+
+  it('matches a first name only when exactly one user has that first name', () => {
+    const people = buildUserIndex([
+      { _id: 'a1', name: 'Aniket Joshi', email: 'aj@byline.com' },
+      { _id: 'a2', name: 'Swapnil Patil', email: 'sp@byline.com' },
+      { _id: 'a3', name: 'Swapnil Desai', email: 'sd@byline.com' },
+    ]);
+    const aniket = resolveAllocatedTo('Aniket', people);
+    assert.equal(aniket.id, 'a1');
+    assert.equal(aniket.via, 'first-name');
+    assert.equal(aniket.matchedName, 'Aniket Joshi');
+  });
+
+  it('flags a first name shared by two users as ambiguous instead of guessing', () => {
+    const people = buildUserIndex([
+      { _id: 'a2', name: 'Swapnil Patil', email: 'sp@byline.com' },
+      { _id: 'a3', name: 'Swapnil Desai', email: 'sd@byline.com' },
+    ]);
+    assert.deepEqual(resolveAllocatedTo('Swapnil', people), { id: null, ambiguous: true });
+  });
+
+  it('matches a first name with a surname initial such as "Hrishikesh T.S"', () => {
+    const people = buildUserIndex([{ _id: 'h1', name: 'Hrishikesh Tanaji Shinde' }]);
+    assert.equal(resolveAllocatedTo('Hrishikesh T.S', people).id, 'h1');
+  });
+
+  it('does not fuzzy-match a full name that is not in the system', () => {
+    const people = buildUserIndex([{ _id: 'r1', name: 'Ravi Kulkarni' }]);
+    assert.deepEqual(resolveAllocatedTo('Ravi Kumar', people), { id: null });
   });
 
   it('flags a duplicate name with no disambiguator as ambiguous', () => {
