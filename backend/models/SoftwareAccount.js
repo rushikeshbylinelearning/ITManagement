@@ -49,6 +49,11 @@ const softwareAccountSchema = new mongoose.Schema(
       type: String,
       maxlength: 1000,
     },
+    customFields: {
+      type: Map,
+      of: String,
+      default: {},
+    },
     // Stable key for re-importing the same sheet without duplicates.
     importKey: {
       type: String,

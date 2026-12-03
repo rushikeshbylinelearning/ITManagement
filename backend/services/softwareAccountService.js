@@ -23,6 +23,7 @@ const UPDATABLE_FIELDS = [
   'status',
   'notes',
   'allocatedTo',
+  'customFields',
 ];
 
 const COLUMN_ALIASES = {
@@ -372,6 +373,10 @@ const createAccount = async (payload, actorId) => {
     status,
     notes: cleanCell(payload.notes) || undefined,
     allocatedTo: allocatedIds,
+    customFields:
+      payload.customFields && typeof payload.customFields === 'object'
+        ? payload.customFields
+        : {},
     createdBy: actorId,
     updatedBy: actorId,
   });

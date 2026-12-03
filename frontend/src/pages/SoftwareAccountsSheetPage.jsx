@@ -16,22 +16,26 @@ import {
   FileSpreadsheet,
   Users,
   AlertCircle,
+  Columns,
 } from 'lucide-react';
 import { PageLayout, Button, Spinner } from '@/components/ui';
 import { useAuth } from '@/contexts/AuthContext';
 import { softwareAccountsAPI, usersAPI } from '@/services/api';
 import { fetchAllPages } from '@/utils/fetchAllPages';
 
-const COLUMNS = [
-  { key: 'srNo', letter: 'A', label: 'Sr. No', width: 'w-20 min-w-[76px]', type: 'text' },
-  { key: 'accountName', letter: 'B', label: 'Account *', width: 'w-52 min-w-[200px]', type: 'text' },
-  { key: 'loginId', letter: 'C', label: 'Login ID', width: 'w-56 min-w-[210px]', type: 'text' },
-  { key: 'subscriptionType', letter: 'D', label: 'Subscription Type', width: 'w-44 min-w-[165px]', type: 'text' },
-  { key: 'expiryDate', letter: 'E', label: 'Expiry Date', width: 'w-36 min-w-[145px]', type: 'date' },
-  { key: 'status', letter: 'F', label: 'Status', width: 'w-32 min-w-[120px]', type: 'select' },
-  { key: 'allocatedTo', letter: 'G', label: 'Allocated To', width: 'w-56 min-w-[220px]', type: 'users' },
-  { key: 'notes', letter: 'H', label: 'Notes', width: 'w-64 min-w-[220px]', type: 'text' },
+const DEFAULT_COLUMNS = [
+  { key: 'srNo', label: 'Sr. No', width: 'w-20 min-w-[76px]', type: 'text', builtIn: true },
+  { key: 'accountName', label: 'Account *', width: 'w-52 min-w-[200px]', type: 'text', builtIn: true, required: true },
+  { key: 'loginId', label: 'Login ID', width: 'w-56 min-w-[210px]', type: 'text', builtIn: true },
+  { key: 'subscriptionType', label: 'Subscription Type', width: 'w-44 min-w-[165px]', type: 'text', builtIn: true },
+  { key: 'expiryDate', label: 'Expiry Date', width: 'w-36 min-w-[145px]', type: 'date', builtIn: true },
+  { key: 'status', label: 'Status', width: 'w-32 min-w-[120px]', type: 'select', builtIn: true },
+  { key: 'allocatedTo', label: 'Allocated To', width: 'w-56 min-w-[220px]', type: 'users', builtIn: true },
+  { key: 'notes', label: 'Notes', width: 'w-64 min-w-[220px]', type: 'text', builtIn: true },
 ];
+
+const HIDDEN_COLS_STORAGE_KEY = 'byline-accounts-sheet-hidden-cols';
+const CUSTOM_COLS_STORAGE_KEY = 'byline-accounts-sheet-custom-cols';
 
 const STATUS_OPTIONS = ['active', 'cancelled', 'expired'];
 
@@ -39,6 +43,16 @@ const STATUS_STYLES = {
   active: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   cancelled: 'bg-charcoal-100 text-charcoal-600 border-charcoal-200',
   expired: 'bg-rose-50 text-rose-700 border-rose-200',
+};
+
+const getExcelColumnLetter = (index) => {
+  let n = index;
+  let letter = '';
+  while (n >= 0) {
+    letter = String.fromCharCode((n % 26) + 65) + letter;
+    n = Math.floor(n / 26) - 1;
+  }
+  return letter;
 };
 
 const apiError = (error, fallback) =>
@@ -70,6 +84,7 @@ const createBlankRow = (nextSrNo = '') => ({
   status: 'active',
   allocatedTo: [],
   notes: '',
+  customFields: {},
 });
 
 const accountToRow = (account) => ({
@@ -86,12 +101,25 @@ const accountToRow = (account) => ({
   status: account.status || 'active',
   allocatedTo: (account.allocatedTo || []).map((u) => (typeof u === 'string' ? u : u._id)),
   notes: account.notes || '',
+  customFields:
+    account.customFields && typeof account.customFields === 'object'
+      ? { ...account.customFields }
+      : {},
 });
 
 const csvEscape = (value) => {
   const str = String(value ?? '');
   if (/[",\n\r]/.test(str)) return `"${str.replace(/"/g, '""')}"`;
   return str;
+};
+
+const loadStoredJson = (key, fallback) => {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
 };
 
 function AllocatedUsersCell({
@@ -159,7 +187,7 @@ function AllocatedUsersCell({
             {selectedUsers.slice(0, 2).map((u) => (
               <span
                 key={u._id}
-                className="inline-flex max-w-[110px] items-center truncate rounded bg-info-50 px-1.5 py-0.5 text-[11px] font-medium text-info-800 border border-info-200/80"
+                className="inline-flex max-w-[110px] items-center truncate rounded border border-info-200/80 bg-info-50 px-1.5 py-0.5 text-[11px] font-medium text-info-800"
               >
                 {u.name || u.fullName || u.email}
               </span>
@@ -208,7 +236,7 @@ function AllocatedUsersCell({
                     type="button"
                     onClick={() => toggleUser(u._id)}
                     className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs transition-colors ${
-                      checked ? 'bg-info-50 text-info-900' : 'hover:bg-surface-muted text-charcoal-700'
+                      checked ? 'bg-info-50 text-info-900' : 'text-charcoal-700 hover:bg-surface-muted'
                     }`}
                   >
                     <span
@@ -267,6 +295,13 @@ export function SoftwareAccountsSheetPage() {
   const [deleting, setDeleting] = useState(false);
   const [importing, setImporting] = useState(false);
 
+  const [hiddenBuiltInKeys, setHiddenBuiltInKeys] = useState(() =>
+    loadStoredJson(HIDDEN_COLS_STORAGE_KEY, [])
+  );
+  const [customColumns, setCustomColumns] = useState(() =>
+    loadStoredJson(CUSTOM_COLS_STORAGE_KEY, [])
+  );
+
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
@@ -276,6 +311,43 @@ export function SoftwareAccountsSheetPage() {
 
   const fileInputRef = useRef(null);
   const cellRefs = useRef(new Map());
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(HIDDEN_COLS_STORAGE_KEY, JSON.stringify(hiddenBuiltInKeys));
+    } catch {
+      // ignore storage errors
+    }
+  }, [hiddenBuiltInKeys]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CUSTOM_COLS_STORAGE_KEY, JSON.stringify(customColumns));
+    } catch {
+      // ignore storage errors
+    }
+  }, [customColumns]);
+
+  const columns = useMemo(() => {
+    const hiddenSet = new Set(hiddenBuiltInKeys);
+    const visibleBuiltIns = DEFAULT_COLUMNS.filter(
+      (col) => col.required || !hiddenSet.has(col.key)
+    );
+    const combined = [
+      ...visibleBuiltIns,
+      ...customColumns.map((col) => ({
+        key: col.key,
+        label: col.label,
+        width: 'w-44 min-w-[160px]',
+        type: 'text',
+        builtIn: false,
+      })),
+    ];
+    return combined.map((col, idx) => ({
+      ...col,
+      letter: getExcelColumnLetter(idx),
+    }));
+  }, [hiddenBuiltInKeys, customColumns]);
 
   const usersMap = useMemo(() => {
     const map = new Map();
@@ -299,6 +371,21 @@ export function SoftwareAccountsSheetPage() {
       setOriginalRows(mapped);
       setAllUsers(usersList);
       setSelectedRowIds(new Set());
+
+      // Discover any customFields keys stored on records and ensure they appear as columns
+      const discoveredKeys = new Set();
+      mapped.forEach((row) => {
+        Object.keys(row.customFields || {}).forEach((k) => discoveredKeys.add(k));
+      });
+      if (discoveredKeys.size > 0) {
+        setCustomColumns((prev) => {
+          const existingKeys = new Set(prev.map((c) => c.key));
+          const additions = [...discoveredKeys]
+            .filter((k) => !existingKeys.has(k))
+            .map((k) => ({ key: k, label: k }));
+          return additions.length ? [...prev, ...additions] : prev;
+        });
+      }
     } catch (error) {
       showBanner('error', apiError(error, 'Could not load accounts sheet'));
     } finally {
@@ -309,6 +396,11 @@ export function SoftwareAccountsSheetPage() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  const getCellValue = useCallback((row, col) => {
+    if (!col) return '';
+    return col.builtIn ? row[col.key] ?? '' : row.customFields?.[col.key] ?? '';
+  }, []);
 
   const dirtyRows = useMemo(
     () => rows.filter((r) => r._dirty || r._isNew),
@@ -326,6 +418,7 @@ export function SoftwareAccountsSheetPage() {
           return u ? `${u.name || ''} ${u.fullName || ''} ${u.email || ''}` : '';
         })
         .join(' ');
+      const customVals = Object.values(row.customFields || {}).join(' ');
       const haystack = [
         row.srNo,
         row.accountName,
@@ -335,6 +428,7 @@ export function SoftwareAccountsSheetPage() {
         row.status,
         row.notes,
         userNames,
+        customVals,
       ]
         .join(' ')
         .toLowerCase();
@@ -343,16 +437,15 @@ export function SoftwareAccountsSheetPage() {
 
     if (sortConfig.key) {
       const { key, direction } = sortConfig;
+      const sortCol = columns.find((c) => c.key === key);
       const mult = direction === 'asc' ? 1 : -1;
       list = [...list].sort((a, b) => {
         if (a._isNew !== b._isNew) return a._isNew ? 1 : -1;
-        let va = a[key] ?? '';
-        let vb = b[key] ?? '';
         if (key === 'allocatedTo') {
-          va = a.allocatedTo.length;
-          vb = b.allocatedTo.length;
-          return (va - vb) * mult;
+          return (a.allocatedTo.length - b.allocatedTo.length) * mult;
         }
+        const va = getCellValue(a, sortCol);
+        const vb = getCellValue(b, sortCol);
         if (key === 'srNo') {
           const na = Number(va);
           const nb = Number(vb);
@@ -364,7 +457,7 @@ export function SoftwareAccountsSheetPage() {
       });
     }
     return list;
-  }, [rows, search, statusFilter, sortConfig, usersMap]);
+  }, [rows, search, statusFilter, sortConfig, usersMap, columns, getCellValue]);
 
   const focusCell = useCallback((rowId, colKey) => {
     setActiveCell({ rowId, colKey });
@@ -379,13 +472,20 @@ export function SoftwareAccountsSheetPage() {
     });
   }, []);
 
-  const updateCell = useCallback((rowId, colKey, value) => {
+  const updateCell = useCallback((rowId, col, value) => {
     setRows((prev) =>
-      prev.map((row) =>
-        row._rowId === rowId
-          ? { ...row, [colKey]: value, _dirty: true, _error: '' }
-          : row
-      )
+      prev.map((row) => {
+        if (row._rowId !== rowId) return row;
+        if (col.builtIn) {
+          return { ...row, [col.key]: value, _dirty: true, _error: '' };
+        }
+        return {
+          ...row,
+          customFields: { ...(row.customFields || {}), [col.key]: value },
+          _dirty: true,
+          _error: '',
+        };
+      })
     );
   }, []);
 
@@ -403,6 +503,69 @@ export function SoftwareAccountsSheetPage() {
     },
     [canManage, rows, focusCell]
   );
+
+  const handleAddColumn = useCallback(() => {
+    if (!canManage) return;
+    const rawName = window.prompt('Enter new column name (e.g. Department, Cost, Billing Cycle):');
+    if (!rawName) return;
+    const label = rawName.trim();
+    if (!label) return;
+
+    const alreadyExists = columns.some(
+      (c) => c.label.toLowerCase() === label.toLowerCase() || c.key.toLowerCase() === label.toLowerCase()
+    );
+    if (alreadyExists) {
+      showBanner('error', `Column "${label}" already exists.`);
+      return;
+    }
+
+    setCustomColumns((prev) => [...prev, { key: label, label }]);
+    showBanner('info', `Added column "${label}". Enter values and click Save Changes.`);
+  }, [canManage, columns, showBanner]);
+
+  const handleDeleteColumn = useCallback(
+    (col) => {
+      if (!canManage || !col) return;
+      if (col.required) {
+        showBanner('error', `"${col.label}" is required and cannot be deleted.`);
+        return;
+      }
+
+      if (col.builtIn) {
+        if (!window.confirm(`Remove column "${col.label}" from the sheet? (You can restore it anytime.)`)) {
+          return;
+        }
+        setHiddenBuiltInKeys((prev) => (prev.includes(col.key) ? prev : [...prev, col.key]));
+        if (activeCell.colKey === col.key) {
+          setActiveCell((prev) => ({ ...prev, colKey: null }));
+        }
+        showBanner('info', `Removed column "${col.label}". Click "Restore Columns" to bring it back.`);
+      } else {
+        if (!window.confirm(`Delete custom column "${col.label}" and its values from the sheet?`)) {
+          return;
+        }
+        setCustomColumns((prev) => prev.filter((c) => c.key !== col.key));
+        setRows((prev) =>
+          prev.map((row) => {
+            if (!row.customFields || !(col.key in row.customFields)) return row;
+            const nextCustom = { ...row.customFields };
+            delete nextCustom[col.key];
+            return { ...row, customFields: nextCustom, _dirty: true };
+          })
+        );
+        if (activeCell.colKey === col.key) {
+          setActiveCell((prev) => ({ ...prev, colKey: null }));
+        }
+        showBanner('info', `Deleted column "${col.label}". Click Save Changes if rows had values in it.`);
+      }
+    },
+    [canManage, activeCell.colKey, showBanner]
+  );
+
+  const handleRestoreColumns = useCallback(() => {
+    setHiddenBuiltInKeys([]);
+    showBanner('info', 'Restored all default columns.');
+  }, [showBanner]);
 
   const duplicateSelected = useCallback(() => {
     if (!canManage || selectedRowIds.size === 0) return;
@@ -423,6 +586,7 @@ export function SoftwareAccountsSheetPage() {
       _error: '',
       srNo: String(nextSr++),
       allocatedTo: [...src.allocatedTo],
+      customFields: { ...(src.customFields || {}) },
     }));
 
     setRows((prev) => [...prev, ...clones]);
@@ -459,6 +623,9 @@ export function SoftwareAccountsSheetPage() {
           rowIdsToDelete.forEach((id) => next.delete(id));
           return next;
         });
+        if (targetSet.has(activeCell.rowId)) {
+          setActiveCell({ rowId: null, colKey: null });
+        }
         showBanner(
           'success',
           `Deleted ${targets.length} row${targets.length === 1 ? '' : 's'}.`
@@ -469,13 +636,12 @@ export function SoftwareAccountsSheetPage() {
         setDeleting(false);
       }
     },
-    [canManage, rows, showBanner]
+    [canManage, rows, activeCell.rowId, showBanner]
   );
 
   const handleSaveAll = useCallback(async () => {
     if (!canManage || dirtyRows.length === 0) return;
 
-    // Validate required fields before sending requests
     const invalidIds = new Set();
     dirtyRows.forEach((row) => {
       if (!String(row.accountName || '').trim()) {
@@ -514,6 +680,7 @@ export function SoftwareAccountsSheetPage() {
         status: row.status || 'active',
         allocatedTo: row.allocatedTo || [],
         notes: row.notes.trim(),
+        customFields: row.customFields || {},
       };
 
       try {
@@ -593,39 +760,22 @@ export function SoftwareAccountsSheetPage() {
   };
 
   const handleExportCsv = () => {
-    const headers = [
-      'Sr. NO',
-      'Account',
-      'Login ID',
-      'Subscription Type',
-      'Expiry',
-      'Status',
-      'Allocated to',
-      'Notes',
-    ];
+    const headers = columns.map((c) => c.label.replace(/\s*\*$/, ''));
     const lines = [headers.map(csvEscape).join(',')];
     visibleRows.forEach((row) => {
-      const allocatedNames = row.allocatedTo
-        .map((id) => {
-          const u = usersMap.get(id);
-          return u ? u.name || u.fullName || u.email : '';
-        })
-        .filter(Boolean)
-        .join(', ');
-      lines.push(
-        [
-          row.srNo,
-          row.accountName,
-          row.loginId,
-          row.subscriptionType,
-          row.expiryDate,
-          row.status,
-          allocatedNames,
-          row.notes,
-        ]
-          .map(csvEscape)
-          .join(',')
-      );
+      const cells = columns.map((col) => {
+        if (col.key === 'allocatedTo') {
+          return row.allocatedTo
+            .map((id) => {
+              const u = usersMap.get(id);
+              return u ? u.name || u.fullName || u.email : '';
+            })
+            .filter(Boolean)
+            .join(', ');
+        }
+        return getCellValue(row, col);
+      });
+      lines.push(cells.map(csvEscape).join(','));
     });
 
     const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
@@ -638,7 +788,7 @@ export function SoftwareAccountsSheetPage() {
   };
 
   const handleKeyDown = (event, rowIndex, colIndex) => {
-    const colCount = COLUMNS.length;
+    const colCount = columns.length;
     const rowCount = visibleRows.length;
 
     if (event.key === 'Tab') {
@@ -653,11 +803,11 @@ export function SoftwareAccountsSheetPage() {
         nextRow = Math.max(0, rowIndex - 1);
       }
       const targetRow = visibleRows[nextRow];
-      if (targetRow) focusCell(targetRow._rowId, COLUMNS[nextCol].key);
+      if (targetRow && columns[nextCol]) focusCell(targetRow._rowId, columns[nextCol].key);
     } else if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       if (rowIndex + 1 < rowCount) {
-        focusCell(visibleRows[rowIndex + 1]._rowId, COLUMNS[colIndex].key);
+        focusCell(visibleRows[rowIndex + 1]._rowId, columns[colIndex].key);
       } else if (canManage) {
         addRows(1);
       }
@@ -665,18 +815,17 @@ export function SoftwareAccountsSheetPage() {
       if (event.target.tagName === 'SELECT') return;
       if (rowIndex + 1 < rowCount) {
         event.preventDefault();
-        focusCell(visibleRows[rowIndex + 1]._rowId, COLUMNS[colIndex].key);
+        focusCell(visibleRows[rowIndex + 1]._rowId, columns[colIndex].key);
       }
     } else if (event.key === 'ArrowUp') {
       if (event.target.tagName === 'SELECT') return;
       if (rowIndex - 1 >= 0) {
         event.preventDefault();
-        focusCell(visibleRows[rowIndex - 1]._rowId, COLUMNS[colIndex].key);
+        focusCell(visibleRows[rowIndex - 1]._rowId, columns[colIndex].key);
       }
     }
   };
 
-  // Multi-cell paste from Excel / Google Sheets (tab-separated rows)
   const handleCellPaste = (event, startRowIndex, startColIndex) => {
     if (!canManage) return;
     const text = event.clipboardData?.getData('text/plain');
@@ -707,12 +856,19 @@ export function SoftwareAccountsSheetPage() {
           rowIdxInAll = updated.length - 1;
         }
 
-        const nextRow = { ...updated[rowIdxInAll], _dirty: true, _error: '' };
+        const nextRow = {
+          ...updated[rowIdxInAll],
+          customFields: { ...(updated[rowIdxInAll].customFields || {}) },
+          _dirty: true,
+          _error: '',
+        };
         pastedCols.forEach((rawVal, cOffset) => {
-          const col = COLUMNS[startColIndex + cOffset];
+          const col = columns[startColIndex + cOffset];
           if (!col || col.key === 'allocatedTo') return;
           const val = rawVal.trim();
-          if (col.key === 'status') {
+          if (!col.builtIn) {
+            nextRow.customFields[col.key] = val;
+          } else if (col.key === 'status') {
             const lower = val.toLowerCase();
             if (STATUS_OPTIONS.includes(lower)) nextRow.status = lower;
           } else if (col.key === 'expiryDate') {
@@ -758,9 +914,9 @@ export function SoftwareAccountsSheetPage() {
     });
   };
 
-  // Formula bar info
+  // Formula bar & active row/column info
   const activeRowIndex = visibleRows.findIndex((r) => r._rowId === activeCell.rowId);
-  const activeCol = COLUMNS.find((c) => c.key === activeCell.colKey);
+  const activeCol = columns.find((c) => c.key === activeCell.colKey) || null;
   const activeRow = activeRowIndex >= 0 ? visibleRows[activeRowIndex] : null;
   const activeCellRefLabel =
     activeCol && activeRowIndex >= 0 ? `${activeCol.letter}${activeRowIndex + 1}` : '—';
@@ -771,8 +927,15 @@ export function SoftwareAccountsSheetPage() {
             .map((id) => usersMap.get(id)?.name || usersMap.get(id)?.fullName || '')
             .filter(Boolean)
             .join(', ')
-        : activeRow[activeCol.key] ?? ''
+        : getCellValue(activeRow, activeCol)
       : '';
+
+  const rowIdsTargetForDelete =
+    selectedRowIds.size > 0
+      ? Array.from(selectedRowIds)
+      : activeRow
+      ? [activeRow._rowId]
+      : [];
 
   return (
     <PageLayout
@@ -861,6 +1024,10 @@ export function SoftwareAccountsSheetPage() {
                     <Plus className="h-3.5 w-3.5" />
                     +5 Rows
                   </Button>
+                  <Button variant="secondary" size="sm" onClick={handleAddColumn}>
+                    <Columns className="h-3.5 w-3.5" />
+                    + Column
+                  </Button>
                   <Button
                     variant="secondary"
                     size="sm"
@@ -873,14 +1040,45 @@ export function SoftwareAccountsSheetPage() {
                   <Button
                     variant="danger"
                     size="sm"
-                    onClick={() => handleDeleteRows(Array.from(selectedRowIds))}
-                    disabled={selectedRowIds.size === 0 || deleting}
+                    onClick={() => handleDeleteRows(rowIdsTargetForDelete)}
+                    disabled={rowIdsTargetForDelete.length === 0 || deleting}
+                    title={
+                      selectedRowIds.size > 0
+                        ? `Delete ${selectedRowIds.size} selected rows`
+                        : activeRow
+                        ? `Delete active row #${activeRowIndex + 1}`
+                        : 'Select rows or click a cell to delete'
+                    }
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     {deleting
                       ? 'Deleting...'
-                      : `Delete${selectedRowIds.size > 0 ? ` (${selectedRowIds.size})` : ''}`}
+                      : selectedRowIds.size > 0
+                      ? `Delete Rows (${selectedRowIds.size})`
+                      : 'Delete Row'}
                   </Button>
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    onClick={() => handleDeleteColumn(activeCol)}
+                    disabled={!activeCol || activeCol.required}
+                    title={
+                      !activeCol
+                        ? 'Click a cell in a column to delete that column'
+                        : activeCol.required
+                        ? 'Account column is required'
+                        : `Delete column "${activeCol.label}"`
+                    }
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Delete Col{activeCol && !activeCol.required ? ` (${activeCol.letter})` : ''}
+                  </Button>
+                  {hiddenBuiltInKeys.length > 0 && (
+                    <Button variant="ghost" size="sm" onClick={handleRestoreColumns}>
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Restore Cols ({hiddenBuiltInKeys.length})
+                    </Button>
+                  )}
                   {dirtyRows.length > 0 && (
                     <Button variant="ghost" size="sm" onClick={handleDiscard}>
                       <RotateCcw className="h-3.5 w-3.5" />
@@ -892,7 +1090,7 @@ export function SoftwareAccountsSheetPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <div className="relative min-w-[200px]">
+              <div className="relative min-w-[180px]">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-charcoal-400" />
                 <input
                   type="text"
@@ -937,7 +1135,7 @@ export function SoftwareAccountsSheetPage() {
               disabled={!canManage || !activeRow || !activeCol || activeCol.key === 'allocatedTo'}
               onChange={(e) => {
                 if (activeRow && activeCol && activeCol.key !== 'allocatedTo') {
-                  updateCell(activeRow._rowId, activeCol.key, e.target.value);
+                  updateCell(activeRow._rowId, activeCol, e.target.value);
                 }
               }}
               placeholder={
@@ -950,6 +1148,9 @@ export function SoftwareAccountsSheetPage() {
             <div className="hidden items-center gap-3 text-[11px] text-charcoal-500 md:flex">
               <span>
                 Rows: <strong className="text-charcoal-800">{visibleRows.length}</strong>
+              </span>
+              <span>
+                Cols: <strong className="text-charcoal-800">{columns.length}</strong>
               </span>
               {dirtyRows.length > 0 && (
                 <span className="rounded bg-amber-100 px-1.5 py-0.5 font-medium text-amber-800">
@@ -976,12 +1177,24 @@ export function SoftwareAccountsSheetPage() {
                     <th className="sticky left-10 z-30 w-12 border-r border-surface-border bg-charcoal-100 px-1 py-1 text-center">
                       Row
                     </th>
-                    {COLUMNS.map((col) => (
+                    {columns.map((col) => (
                       <th
                         key={col.key}
-                        className="border-r border-surface-border px-2 py-1 text-center font-mono"
+                        className="group/col border-r border-surface-border px-2 py-1 text-center font-mono"
                       >
-                        {col.letter}
+                        <div className="flex items-center justify-center gap-1">
+                          <span>{col.letter}</span>
+                          {canManage && !col.required && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteColumn(col)}
+                              title={`Delete column ${col.letter} (${col.label})`}
+                              className="rounded p-0.5 text-charcoal-400 opacity-0 transition-opacity hover:bg-danger-100 hover:text-danger-600 group-hover/col:opacity-100"
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
                       </th>
                     ))}
                     {canManage && (
@@ -1003,29 +1216,41 @@ export function SoftwareAccountsSheetPage() {
                     <th className="sticky left-10 z-30 w-12 border-r border-surface-border bg-charcoal-50 px-1 py-2 text-center text-[11px] font-semibold text-charcoal-500">
                       #
                     </th>
-                    {COLUMNS.map((col) => {
+                    {columns.map((col) => {
                       const isSorted = sortConfig.key === col.key;
                       return (
                         <th
                           key={col.key}
-                          className={`border-r border-surface-border px-2 py-2 font-semibold text-charcoal-800 ${col.width}`}
+                          className={`group/hdr border-r border-surface-border px-2 py-2 font-semibold text-charcoal-800 ${col.width}`}
                         >
-                          <button
-                            type="button"
-                            onClick={() => toggleSort(col.key)}
-                            className="flex w-full items-center justify-between gap-1 text-left hover:text-info-700"
-                          >
-                            <span className="truncate">{col.label}</span>
-                            {isSorted ? (
-                              sortConfig.direction === 'asc' ? (
-                                <ArrowUp className="h-3 w-3 shrink-0 text-info-600" />
+                          <div className="flex items-center justify-between gap-1">
+                            <button
+                              type="button"
+                              onClick={() => toggleSort(col.key)}
+                              className="flex min-w-0 flex-1 items-center gap-1 text-left hover:text-info-700"
+                            >
+                              <span className="truncate">{col.label}</span>
+                              {isSorted ? (
+                                sortConfig.direction === 'asc' ? (
+                                  <ArrowUp className="h-3 w-3 shrink-0 text-info-600" />
+                                ) : (
+                                  <ArrowDown className="h-3 w-3 shrink-0 text-info-600" />
+                                )
                               ) : (
-                                <ArrowDown className="h-3 w-3 shrink-0 text-info-600" />
-                              )
-                            ) : (
-                              <ArrowUpDown className="h-3 w-3 shrink-0 opacity-35" />
+                                <ArrowUpDown className="h-3 w-3 shrink-0 opacity-35" />
+                              )}
+                            </button>
+                            {canManage && !col.required && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteColumn(col)}
+                                title={`Delete column "${col.label}"`}
+                                className="rounded p-0.5 text-charcoal-400 opacity-0 transition-opacity hover:bg-danger-50 hover:text-danger-600 group-hover/hdr:opacity-100"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </button>
                             )}
-                          </button>
+                          </div>
                         </th>
                       );
                     })}
@@ -1041,7 +1266,7 @@ export function SoftwareAccountsSheetPage() {
                   {visibleRows.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={COLUMNS.length + (canManage ? 3 : 2)}
+                        colSpan={columns.length + (canManage ? 3 : 2)}
                         className="py-14 text-center text-charcoal-500"
                       >
                         <div className="flex flex-col items-center gap-2">
@@ -1120,7 +1345,7 @@ export function SoftwareAccountsSheetPage() {
                           </td>
 
                           {/* Data Cells */}
-                          {COLUMNS.map((col, colIndex) => {
+                          {columns.map((col, colIndex) => {
                             const isActive =
                               activeCell.rowId === row._rowId && activeCell.colKey === col.key;
                             const cellRing = isActive
@@ -1139,7 +1364,7 @@ export function SoftwareAccountsSheetPage() {
                                     allUsers={allUsers}
                                     canManage={canManage}
                                     onChange={(nextIds) =>
-                                      updateCell(row._rowId, 'allocatedTo', nextIds)
+                                      updateCell(row._rowId, col, nextIds)
                                     }
                                     onFocusCell={() =>
                                       setActiveCell({ rowId: row._rowId, colKey: col.key })
@@ -1166,7 +1391,7 @@ export function SoftwareAccountsSheetPage() {
                                       setActiveCell({ rowId: row._rowId, colKey: col.key })
                                     }
                                     onChange={(e) =>
-                                      updateCell(row._rowId, 'status', e.target.value)
+                                      updateCell(row._rowId, col, e.target.value)
                                     }
                                     onKeyDown={(e) => handleKeyDown(e, rowIndex, colIndex)}
                                     className={`h-[34px] w-full cursor-pointer border-0 bg-transparent px-2 text-xs font-medium capitalize outline-none disabled:cursor-default ${
@@ -1194,13 +1419,13 @@ export function SoftwareAccountsSheetPage() {
                                     else cellRefs.current.delete(`${row._rowId}:${col.key}`);
                                   }}
                                   type={col.type === 'date' ? 'date' : 'text'}
-                                  value={row[col.key] ?? ''}
+                                  value={getCellValue(row, col)}
                                   readOnly={!canManage}
                                   onFocus={() =>
                                     setActiveCell({ rowId: row._rowId, colKey: col.key })
                                   }
                                   onChange={(e) =>
-                                    updateCell(row._rowId, col.key, e.target.value)
+                                    updateCell(row._rowId, col, e.target.value)
                                   }
                                   onKeyDown={(e) => handleKeyDown(e, rowIndex, colIndex)}
                                   onPaste={(e) => handleCellPaste(e, rowIndex, colIndex)}
